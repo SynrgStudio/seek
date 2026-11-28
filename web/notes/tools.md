@@ -73,9 +73,9 @@ In a folder, or in a single file.
   - `block` shows the whole block a match opens, like a function's body.
 - **When nothing matches.**
   - With no match in the exact case, it retries ignoring case.
-  - A literal pattern with regex signs (`a|b`, `var\(`, `colou?r`, a leading `(?i)`) that finds nothing is tried as a regex.
+  - A literal pattern with regex signs (`a|b`, `var\(`, `self\.x`, `colou?r`, a leading `(?i)`) that finds nothing is tried as a regex.
   - With no text match at all, it suggests file names that look like the pattern.
-- **Long lines.** Matches close together share their context lines. A line longer than 240 characters [grep_line_chars] is cut around each of its matches, up to 4 [grep_line_windows].
+- **Lines keep their indentation**, so in Python the nesting shows (the protocol's rows give them without it). Matches close together share their context lines. A line longer than 240 characters [grep_line_chars] is cut around each of its matches, up to 4 [grep_line_windows].
 - **The header** says how long the search took, and whether it came from memory, or from a hard disk the first time.
 - **The time budget** is 6 s [grep_budget_s] by default (`time_budget_ms`). Files over 256 KB [grep_later_kb] are read after every smaller one, so under the budget the code is searched before big assets, data and logs, wherever they are. So are the small files a game engine keeps beside each asset (Godot's `.import` and `.uid`, Unity's `.meta`), which outnumber the scripts; they come before the big files. When the budget ends the search with no match, the answer says that first, names the folders it didn't reach and the kinds of file it met most, for a `glob`, and says when the time went to a first read from a hard disk.
 

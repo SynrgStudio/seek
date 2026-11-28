@@ -779,6 +779,7 @@ struct LineHit {
 struct Around {
     int before = 1, after = 1;
     bool block = false;  // after it: the block the matching line opens, instead of `after` lines
+    bool indent = false;  // lines keep their indentation (for agents: in Python it is the nesting); rows go without it
     int Ahead() const;   // how many lines after a match its context can take
 };
 constexpr int kBlockMax = 300;  // lines of a block, at most
@@ -830,11 +831,14 @@ void TrimLine(const std::wstring& text, size_t& s, size_t& e) {
 std::wstring Window(const std::wstring& text, size_t s, size_t e, size_t from, size_t to) {
     return (from > s ? L"…" : L"") + text.substr(from, to - from) + (to < e ? L"…" : L"");
 }
-std::wstring LineAround(const std::wstring& text, size_t s, size_t e, size_t col) {
+std::wstring LineAround(const std::wstring& text, size_t s, size_t e, size_t col, bool indent = false) {
+    const size_t start = s;
     TrimLine(text, s, e);
-    if (e - s <= kWide) return text.substr(s, e - s);
+    // the indentation, when kept, as it is (tabs too), up to 40 characters: past that it only costs room
+    const std::wstring lead = indent ? text.substr(start, std::min<size_t>(s - start, 40)) : L"";
+    if (e - s <= kWide) return lead + text.substr(s, e - s);
     const size_t at = col > s ? col : s, from = at > s + kLead ? at - kLead : s;
-    return Window(text, s, e, from, std::min(e, from + kWide));
+    return (from == s ? lead : L"") + Window(text, s, e, from, std::min(e, from + kWide));
 }
 
 // ---- a block: what a line opens, like a function's body after its signature. Told by indentation and brackets, so
@@ -869,7 +873,7 @@ bool ClosesBlock(const std::wstring& t, size_t s, size_t e) {  // starts with a 
 
 // The lines after a matching line [s, e) that belong to the block it opens: the ones indented deeper, the ones inside
 // a bracket it (or a line after it) opens, and the line that closes them. Blank lines at its end are left out.
-void AddBlock(LineHit& h, const std::wstring& text, size_t s, size_t e) {
+void AddBlock(LineHit& h, const std::wstring& text, size_t s, size_t e, bool keepIndent) {
     const int indent = IndentOf(text, s, e);
     int depth = BracketsOf(text, s, e), k = 0;
     bool opened = depth > 0, ended = false;
@@ -890,7 +894,7 @@ void AddBlock(LineHit& h, const std::wstring& text, size_t s, size_t e) {
             ended = true;
             break;
         }
-        h.after.push_back({h.line + k, LineAround(text, ns, ne, ns)});
+        h.after.push_back({h.line + k, LineAround(text, ns, ne, ns, keepIndent)});
         kept = h.after.size();
         depth += net;
         opened = opened || net > 0;
@@ -913,7 +917,7 @@ void AddHit(FileHits& fh, const std::wstring& text, const std::vector<std::pair<
     if (pos > 0 && text[pos - 1] == L'\n') s = pos;
     size_t e = text.find(L'\n', pos);
     if (e == std::wstring::npos) e = text.size();
-    h.text = LineAround(text, s, e, pos);
+    h.text = LineAround(text, s, e, pos, context.indent);
     h.col = static_cast<int>(pos - s) + 1;
     size_t ts = s, te = e;
     TrimLine(text, ts, te);
@@ -936,18 +940,18 @@ void AddHit(FileHits& fh, const std::wstring& text, const std::vector<std::pair<
         const size_t pe = bs - 1;
         size_t ps = text.rfind(L'\n', pe == 0 ? 0 : pe - 1);
         ps = (ps == std::wstring::npos || pe == 0) ? 0 : ps + 1;
-        h.before.insert(h.before.begin(), {line - k, LineAround(text, ps, pe, ps)});
+        h.before.insert(h.before.begin(), {line - k, LineAround(text, ps, pe, ps, context.indent)});
         bs = ps;
     }
     if (context.block) {
-        AddBlock(h, text, s, e);
+        AddBlock(h, text, s, e, context.indent);
     } else {
         size_t ae = e;
         for (int k = 1; k <= context.after && ae < text.size(); ++k) {
             const size_t ns = ae + 1;
             size_t ne = text.find(L'\n', ns);
             if (ne == std::wstring::npos) ne = text.size();
-            h.after.push_back({line + k, LineAround(text, ns, ne, ns)});
+            h.after.push_back({line + k, LineAround(text, ns, ne, ns, context.indent)});
             ae = ne;
         }
     }

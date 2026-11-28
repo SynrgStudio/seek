@@ -691,9 +691,12 @@ std::wstring RegexSign(const std::wstring& p) {
     if (TakeInlineFlags(p, icase).size() != p.size()) return p.substr(0, p.find(L')') + 1);
     for (const wchar_t* s : {L"\\(", L"\\)", L"\\[", L"\\]", L"\\{", L"\\}", L"\\|", L"\\?", L"\\*", L"\\+"})
         if (p.find(s) != std::wstring::npos) return s;
-    for (const wchar_t* s : {L"\\d", L"\\w", L"\\s", L"\\b", L"\\."})
+    // \. always: "self\.foo" is how an escaped dot is written, and a literal path seldom has one ("repo\.git" as a regex
+    // matches what it says anyway). \d \w \s \b after a letter only with a quantifier: "src\data" is a path.
+    if (p.find(L"\\.") != std::wstring::npos) return L"\\.";
+    for (const wchar_t* s : {L"\\d", L"\\w", L"\\s", L"\\b"})
         for (size_t at = p.find(s); at != std::wstring::npos; at = p.find(s, at + 1))
-            if (at == 0 || !iswalnum(p[at - 1])) return s;
+            if (at == 0 || !iswalnum(p[at - 1]) || (at + 2 < p.size() && wcschr(L"+*?{", p[at + 2]))) return s;
     if (p.size() > 1 && p[0] == L'^') return L"^";
     if (p.size() > 1 && p.back() == L'$') return L"$";
     if (const size_t o = p.find(L'['); o != std::wstring::npos && p.find(L']', o + 2) != std::wstring::npos) return L"[ ]";
@@ -899,6 +902,7 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
     q.context.before = rows ? 0 : ArgInt(a, "before", around, 0, 200);
     q.context.after = rows ? 0 : ArgInt(a, "after", around, 0, 200);
     q.context.block = !rows && ArgBool(a, "block", false);
+    q.context.indent = !rows;  // the protocol's rows keep their lines without it (PROTOCOL.md)
     q.perFile = rows ? ArgInt(a, "per_file", 100, 1, 10000) : ArgInt(a, "per_file", 5, 1, 200);
     q.documents = ArgBool(a, "documents", true);
     q.hidden = ArgBool(a, "hidden", false);

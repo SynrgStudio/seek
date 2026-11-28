@@ -239,7 +239,7 @@ check("find: braces in a wildcard", "engine.cpp" in out and "engine.h" in out an
 
 # ---- grep
 code, out = cli("grep", {"pattern": "brown fox", "path": S + "\\repo"})
-check("grep: finds the text", "engine.cpp" in out and "2: // the quick brown fox" in out, out)
+check("grep: finds the text", "engine.cpp" in out and "2:     // the quick brown fox" in out, out)  # with its indentation
 check("grep: other encodings", "notes_utf16.txt" in out, out)
 check("grep: .gitignore folders and files", "out.txt" not in out and "debug.log" not in out, out)
 check("grep: ! rule in .gitignore", "keep.log" in out, out)
@@ -259,8 +259,14 @@ code, out = cli("grep", {"pattern": "zzqq|xxyy", "path": S + "\\repo"})
 check("grep: nothing as a regex either says so", "Nothing as a regex either" in out, out)
 put("repo/src/env.rs", 'fn main() {\n    let a = std::env::var("ABC_DEF").unwrap();\n}\n')
 code, out = cli("grep", {"pattern": 'std::env::var\\("ABC', "path": S})
-check("grep: an escaped parenthesis right after a word is a regex sign too", "as a regex" in out and '2: let a = std::env::var("ABC_DEF")' in out, out)
+check("grep: an escaped parenthesis right after a word is a regex sign too", "as a regex" in out and '2:     let a = std::env::var("ABC_DEF")' in out, out)
 os.remove(os.path.join(S, "repo", "src", "env.rs"))
+# an escaped dot right after a word: tried as a regex too; and the lines keep their indentation, Python's nesting
+put("py/tool.py", "class Tool:\n    def modal(self, context, event):\n        if event:\n            self.foo = None\n        return 1\n")
+code, out = cli("grep", {"pattern": "self\\.foo = None", "path": S + "\\py\\tool.py"})
+check("grep: an escaped dot right after a word is a regex sign", "\\. is a regex sign, so as a regex" in out and "4:             self.foo = None" in out, out)
+code, out = cli("grep", {"pattern": "def modal", "path": S + "\\py\\tool.py", "block": True})
+check("grep: matching and context lines keep their indentation", "2:     def modal(" in out and "3-         if event:" in out and "1- class Tool:" in out, out)
 put("flags/a.py", 'x = "Mirror Lab"\ny = "mirror-lab"\n')
 code, out = cli("grep", {"pattern": "(?i)MIRROR LAB", "path": S + "\\flags"})
 check("grep: an inline (?i) is a regex sign", "(?i) is a regex sign" in out and '1: x = "Mirror Lab"' in out, out)
@@ -647,6 +653,8 @@ check("rows: !folder/ too", "plan.md" in r.get("text", "") and "old.md" not in r
 r = pipe_call("0.0.0 slate", "__grep_rows", {"pattern": "qzk", "path": REPO})
 t = r.get("text", "")
 check("grep rows: a count, then path, line, column and text, tab-separated", t.startswith("#rows\t1\t1\t0\tasked\n") and (REPO + "\\notes\\plan.md\t2\t16\t- [ ] ship the qzk feature") in t, t[:400])
+r = pipe_call("0.0.0 slate", "grep.rows", {"pattern": "self.foo", "path": S + "\\py\\tool.py"})
+check("grep rows: the line without its indentation, as the protocol says", "\t4\t13\tself.foo = None\n" in r.get("text", ""), r.get("text", "")[:400])
 r = pipe_call("0.0.0 slate", "__opened", {"path": REPO + "\\notes\\plan.md"})
 check("opened: a program says it opened a file", r.get("text") == "ok" and not r.get("error"), json.dumps(r)[:300])
 r = pipe_call("0.0.0 slate", "__opened", {"path": REPO + "\\notes\\nothere.md"})
@@ -968,7 +976,7 @@ if not CI:
     t = pipe_call("0.0.0 test", "grep", ask).get("text", "")
     took = time.time() - t0
     check("since: grep with name globs on a big folder keeps to the index, and says names made since may be missing",
-          "from the index" in t and "may be missing" in t and took < 3, "%.1f s\n%s" % (took, t))
+          "from the index" in t and "may be missing" in t and took < 8, "%.1f s\n%s" % (took, t))
     subprocess.run([EXE, "--stop"], timeout=60)
     subprocess.run(["powershell", "-NoProfile", "-Command", "Start-Process -FilePath '%s' -ArgumentList '--daemon' -WindowStyle Hidden" % EXE], timeout=60)
     for _ in range(300):

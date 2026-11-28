@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-11-28, Seek 0.8.9
+
+- `project.version` is 0.8.9.
+- `notes/tools.md`, grep: lines keep their indentation (the rows don't); `self\.x` among the regex signs tried when a literal finds nothing.
+
 ## 2026-11-26, Seek 0.8.8
 
 - `project.version` is 0.8.8.

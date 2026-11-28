@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.9
+
+- **`grep`: an escaped dot right after a word is a regex sign.** `self\.snapped_point = None`, literal, found nothing, and wasn't tried as a regex as `a|b` is: `\.` counted only after something that isn't a letter, so that a path like `src\data` isn't taken for `\d`. Now `\.` always counts (a literal that finds nothing is the only case where it matters, and the answer says it was tried as a regex), and `\d`, `\w`, `\s`, `\b` after a letter count when a quantifier follows (`\s+`, `\d{2}`).
+- **`grep` keeps each line's indentation**, matching and context lines alike, up to 40 characters. Without it, a Python method and its body all showed at column 0, so the nesting couldn't be told and the agent opened the file. The protocol's rows (`grep.rows`) give the line without it, as `PROTOCOL.md` says.
+
 ## 0.8.8
 
 - **A `grep` cut by its time budget says where the rest is, and why.** A literal in a folder of 3,400 C++ files on a hard disk, read for the first time, stopped at the 6 s budget after 1,800 files without its match; the answer only suggested a glob. Reading those files cold took 42 s for Python too, and 0.3 s once Windows had them, so the disk was the cost, not the search. Now the answer:
