@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.10
+
+- **`find` doesn't match a word inside a hash.** Looking for `cdb.exe` (a debugger that wasn't installed) answered 39 matches, nearly all Rust build scripts named like `build_script_build-9a1e767e9238dcdb.exe`, whose hex hash holds c, d and b in that order by chance. Now a word without digits isn't looked for inside a run of 12 or more hex characters with a digit among them, for names nor for close ones; a word with digits (`9238dcdb`) still finds the hash.
+- **A whole file name that nothing is called is said first.** `cdb.exe` now answers "nothing is named "cdb.exe"; these have its letters in that order" before the names like `make2compdb.exe`, instead of a plain count that reads as found.
+
 ## 0.8.9
 
 - **`grep`: an escaped dot right after a word is a regex sign.** `self\.snapped_point = None`, literal, found nothing, and wasn't tried as a regex as `a|b` is: `\.` counted only after something that isn't a letter, so that a path like `src\data` isn't taken for `\d`. Now `\.` always counts (a literal that finds nothing is the only case where it matters, and the answer says it was tried as a regex), and `\d`, `\w`, `\s`, `\b` after a letter count when a quantifier follows (`\s+`, `\d{2}`).

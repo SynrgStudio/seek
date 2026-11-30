@@ -575,6 +575,31 @@ bool GlobMatch(const wchar_t* p, const wchar_t* s) {
 }
 
 // Does a name pass the query? score: how well (FuzzyMatch plus exact names and programs).
+// A hash in a name (cargo's build_script_build-9a1e767e9238dcdb.exe): 12 or more hex characters with a digit among
+// them. A word without digits isn't looked for inside one: "cdb.exe" matched the hex of every Rust build script on the
+// PC, which hold c, d and b in that order by chance. out: the name with its hashes blanked; false: it has none.
+bool MaskHashes(const wchar_t* name, size_t n, std::wstring& out) {
+    bool any = false;
+    for (size_t i = 0; i < n;) {
+        if (!iswxdigit(name[i])) {
+            ++i;
+            continue;
+        }
+        size_t j = i;
+        bool digit = false;
+        for (; j < n && iswxdigit(name[j]); ++j) digit = digit || iswdigit(name[j]);
+        if (j - i >= 12 && digit) {
+            if (!any) out.assign(name, n);
+            any = true;
+            for (size_t k = i; k < j; ++k) out[k] = L'\x01';
+        }
+        i = j;
+    }
+    return any;
+}
+
+inline bool HasDigit(const std::wstring& w) { return std::any_of(w.begin(), w.end(), [](wchar_t c) { return iswdigit(c) != 0; }); }
+
 bool NameMatch(const NameQuery& q, const wchar_t* name, size_t n, bool dir, int& score, std::wstring& lowerBuf, int* rank = nullptr) {
     if ((q.kind == 1 && !dir) || (q.kind == 2 && dir)) return false;
     if (!q.exts.empty()) {
@@ -589,6 +614,10 @@ bool NameMatch(const NameQuery& q, const wchar_t* name, size_t n, bool dir, int&
     for (const std::wstring& w : q.words) {
         int s;
         if (!FuzzyMatch(name, n, w, s, nullptr)) return false;
+        if (!HasDigit(w)) {  // matched: not only inside a hash, though (checked after, as few names match at all)
+            thread_local std::wstring masked;
+            if (MaskHashes(name, n, masked) && !FuzzyMatch(masked.c_str(), n, w, s, nullptr)) return false;
+        }
         score += s;
     }
     if (!q.notWords.empty() || !q.globs.empty() || !q.phrases.empty() || !q.anyPhrases.empty()) {

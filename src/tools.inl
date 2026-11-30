@@ -394,7 +394,9 @@ ToolOut FindCore(const Json& a, size_t rows) {
     auto nearMatch = [&](const wchar_t* name, size_t n, bool dir, uint8_t, Cand& c, std::wstring& b) {
         int sc;
         if (!NameMatch(shape, name, n, dir, sc, b)) return false;
-        const int p = NearMatch(name, n, close);
+        thread_local std::wstring masked;  // close to the word, but not inside a hash: "cdb.exe" is in "…9238dcdb.exe"
+        const bool hashed = q.words.size() == 1 && !HasDigit(q.words[0]) && MaskHashes(name, n, masked);
+        const int p = NearMatch(hashed ? masked.c_str() : name, n, close);
         if (!p || !partsOf(c) || hides(c, false)) return false;
         c.percent = static_cast<int16_t>(p);
         c.key = NearScore(p, n);
@@ -661,8 +663,15 @@ ToolOut FindCore(const Json& a, size_t rows) {
         if (after && hasNext) out += L"(More like these: offset=" + std::to_wstring(shown) + L".)\n";
         return {out + building, false, true};
     }
+    // a whole file name typed ("cdb.exe") that no name is: said first, before the names that only have its letters
+    const std::wstring& one = q.words.size() == 1 ? q.words[0] : query;
+    const size_t dot = one.find_last_of(L'.');
+    const bool fileName = q.words.size() == 1 && dot != std::wstring::npos && dot > 0 && one.size() - dot >= 2 && one.size() - dot <= 6 &&
+                          std::all_of(one.begin() + static_cast<std::ptrdiff_t>(dot) + 1, one.end(), [](wchar_t c) { return iswalnum(c) != 0; });
+    const bool named = std::any_of(found.begin(), found.end(), [](const Found& f) { return f.rank >= kExactName; });
     if (nearOnly) head += L"no name has those letters in order; these are close (typo-tolerant)";
     else if (scatteredOnly) head += L"no name has those letters together; these have them scattered along the name (" + count + L")";
+    else if (fileName && !named && !skipped) head += L"nothing is named \"" + one + L"\"; these have its letters in that order (" + count + L")";
     else head += count;
     if (skipped) head += L", " + std::to_wstring(skipped + 1) + L" to " + std::to_wstring(skipped + shown);
     else if (after && !nearOnly) head += L", the best " + std::to_wstring(shown);

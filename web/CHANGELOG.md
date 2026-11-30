@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-11-30, Seek 0.8.10
+
+- `project.version` is 0.8.10.
+- `notes/ranking.md`: a word without digits isn't looked for inside a hash, and a whole file name that nothing is called is said first.
+
 ## 2026-11-28, Seek 0.8.9
 
 - `project.version` is 0.8.9.

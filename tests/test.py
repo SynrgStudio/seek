@@ -815,6 +815,21 @@ code, out = cli("grep", {"pattern": "paint_supports", "path": os.path.join(ROOT,
 check("grep: a mesh bigger than the pieces it is read in, every match with its line",
       all('%d: <triangle v1="%d"' % (i + 4, i) in out for i in marks) and "3 matching lines" in out and "weren't read" not in out, out)
 
+# a word without digits isn't looked for inside a hash (cargo's build scripts), and a whole file name that nothing is
+# called is said first; a word with digits still finds the hash
+H = os.path.join(ROOT, "hashy")
+put("hashy/build/qzlib-4f1e767e9238dcdb/build_script_build-4f1e767e9238dcdb.exe", "x")
+put("hashy/build/qzarr-d6e6cdbeffbb1cdb/build_script_build-d6e6cdbeffbb1cdb.exe", "x")
+put("hashy/tools/make2compdb.exe", "x")
+code, out = cli("find", {"query": "cdb.exe", "path": H})
+check("find: no match inside a hash, and nothing named so is said first",
+      'nothing is named "cdb.exe"' in out and "make2compdb.exe" in out and "build_script_build" not in out, out)
+code, out = cli("find", {"query": "9238dcdb", "path": H})
+check("find: a word with digits finds the hash", "build_script_build-4f1e767e9238dcdb.exe" in out, out)
+put("hashy/tools/cdb.exe", "x")
+code, out = cli("find", {"query": "cdb.exe", "path": H})
+check("find: with a file of that name, no such note", "nothing is named" not in out and "cdb.exe" in out, out)
+
 # a walk the time budget ends says which folders it didn't reach (a big folder, the shortest budget: when this PC is
 # fast enough to search all of it in time, there is nothing to say)
 code, out = cli("grep", {"pattern": "qzqz never there", "path": os.environ["SystemRoot"], "time_budget_ms": 500, "documents": False}, via="--call")
