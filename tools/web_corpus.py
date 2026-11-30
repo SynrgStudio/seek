@@ -237,6 +237,8 @@ fact("grep_3mf_memory_mb", code("src/grep.inl", r"kPiece = (\d+)u << 20") + code
      "memory grep takes to read a 3MF part of any size: the inflated text handed on in pieces, plus the compressed bytes read in pieces", "src/grep.inl", None)
 fact("grep_keep_names_max", code("src/tools.inl", r"kept <= (\d+);"), "names",
      "after a grep with name globs, a folder with up to this many names (besides what is ignored) is kept in memory", "src/tools.inl", None)
+fact("find_hash_min_hex", code("src/index.inl", r"if \(j - i >= (\d+) && digit\)"), "characters",
+     "a run of at least this many hex characters with a digit is a hash: a word without digits isn't looked for inside it", "src/index.inl", None)
 fact("ranked_results", code("src/tools.inl", r"constexpr size_t kRanked = (\d+);"), "results", "the best names by name that find ranks again by what the user is doing, and pages through", "src/tools.inl", None)
 fact("jolt_check_min", code("src/server.inl", r"if \(tick % (\d+) == 0\)\s*\n\s*for \(wchar_t c : FixedDrives\(\)\) LoadVolume\(c, false\);"),
      "min", "how often Seek looks for a newer copy of Jolt's index (and of its own)", "src/server.inl", None)

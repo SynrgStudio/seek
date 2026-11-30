@@ -1,5 +1,9 @@
 # What changed in Seek's corpus
 
+## 2026-11-30, the length of a hash
+
+- New fact, read from the source: `find_hash_min_hex` (12). `notes/ranking.md` cites it where it says what a hash is.
+
 ## 2026-11-30, Seek 0.8.10
 
 - `project.version` is 0.8.10.

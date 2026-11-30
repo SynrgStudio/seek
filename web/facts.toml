@@ -642,6 +642,13 @@ what = "after a grep with name globs, a folder with up to this many names (besid
 source = "src/tools.inl"
 date = 2026-11-30
 
+[facts.find_hash_min_hex]
+value = 12
+unit = "characters"
+what = "a run of at least this many hex characters with a digit is a hash: a word without digits isn't looked for inside it"
+source = "src/index.inl"
+date = 2026-11-30
+
 [facts.ranked_results]
 value = 2000
 unit = "results"
