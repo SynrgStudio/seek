@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.12
+
+- **A hidden folder left out isn't listed as one the time didn't reach.** A grep of a user's folder cut by its budget said "Not reached: …, AppData\Local, …" and, two lines below, that AppData was left out for being hidden, which read as if it would have been searched with more time. Now a folder that is hidden (or inside one) goes only in the line about hidden folders.
+- **The budget holds right after the background process starts.** A grep with name globs waited up to 15 s for the indexes to load and the drives' journals to be read, whatever its budget: a 3 s grep took 18 s. Now each wait is at most half the budget.
+
 ## 0.8.11
 
 - **`grep` with name globs on a big hard disk reads from the start, and keeps to its budget.** On the root of a 1 TB hard disk, `*.{html,js,jsx,ts,tsx,py,mjs}` answered "stopped at the time budget (60 s) before finding a match, after 0 files in 114,853 ms". Three things added up:

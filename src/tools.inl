@@ -822,8 +822,10 @@ std::shared_ptr<const std::vector<std::wstring>> IndexPick(const GrepQuery& q, s
     for (const std::wstring& g : q.include)
         if (g.find(L'\\') != std::wstring::npos) return nullptr;
     // right after a start the indexes take about a second to load, and the journals to be read: worth it, a walk isn't
-    if (!WaitIndex(5000)) return nullptr;
-    WaitCatchUp(10000);
+    // at most half the budget each, which is the whole call's: a 3 s grep waited 15 s for a background process just started
+    const int half = static_cast<int>(std::min<uint64_t>(q.budgetMs / 2, 10000));
+    if (!WaitIndex(std::min(5000, half))) return nullptr;
+    WaitCatchUp(half);
     const wchar_t letter = static_cast<wchar_t>(towupper(q.root[0]));
     const std::wstring rootKey = Key(q.root);
     const std::vector<std::wstring> junkList(JunkDirs().begin(), JunkDirs().end());
@@ -1039,11 +1041,28 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
         for (size_t i = 0; i < kinds.size() && i < 4; ++i) most += (i ? L", *" : L"*") + kinds[i].second + L" " + Thousands(kinds[i].first);
         // where the rest is: the folders the walk didn't reach, two levels below the path, the fullest first
         std::unordered_map<std::wstring, std::pair<std::wstring, int>> left;
+        std::unordered_map<std::wstring, bool> hiddenSeen;  // folders looked at, by key: hidden or not
         for (const std::wstring& d : r.notReached) {
             std::wstring rel = Relative(d, q.root);
             if (rel == L"." || rel == d) continue;
             const size_t a = rel.find(L'\\'), b = a == std::wstring::npos ? a : rel.find(L'\\', a + 1);
             if (b != std::wstring::npos) rel = rel.substr(0, b);
+            // a hidden folder isn't one the time didn't reach: it was left out, and the answer says so below (once
+            // per group, two folders at most: cheap)
+            if (!q.hidden) {
+                bool hidden = false;
+                for (const std::wstring& part : {a == std::wstring::npos ? rel : rel.substr(0, a), rel}) {
+                    const std::wstring dir = Join(q.root, part), key = Key(dir);
+                    auto it = hiddenSeen.find(key);
+                    if (it == hiddenSeen.end()) {
+                        const DWORD at = GetFileAttributesW(LongPath(dir).c_str());
+                        it = hiddenSeen.emplace(key, at != INVALID_FILE_ATTRIBUTES && (at & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))).first;
+                        if (it->second) r.hiddenDirs.push_back(dir);
+                    }
+                    if ((hidden = it->second)) break;
+                }
+                if (hidden) continue;
+            }
             auto& x = left[Key(rel)];
             x.first = rel;
             ++x.second;
