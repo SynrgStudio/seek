@@ -649,6 +649,13 @@ what = "a run of at least this many hex characters with a digit is a hash: a wor
 source = "src/index.inl"
 date = 2026-12-01
 
+[facts.grep_warm_days]
+value = 30
+unit = "days"
+what = "picked from the index, files in folders with a change in this many last days are searched first"
+source = "src/tools.inl"
+date = 2026-12-01
+
 [facts.ranked_results]
 value = 2000
 unit = "results"

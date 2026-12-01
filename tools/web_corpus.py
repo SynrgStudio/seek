@@ -239,6 +239,8 @@ fact("grep_keep_names_max", code("src/tools.inl", r"kept <= (\d+);"), "names",
      "after a grep with name globs, a folder with up to this many names (besides what is ignored) is kept in memory", "src/tools.inl", None)
 fact("find_hash_min_hex", code("src/index.inl", r"if \(j - i >= (\d+) && digit\)"), "characters",
      "a run of at least this many hex characters with a digit is a hash: a word without digits isn't looked for inside it", "src/index.inl", None)
+fact("grep_warm_days", code("src/tools.inl", r"const int64_t from = NowFt\(\) - (\d+) \* kDay;"), "days",
+     "picked from the index, files in folders with a change in this many last days are searched first", "src/tools.inl", None)
 fact("ranked_results", code("src/tools.inl", r"constexpr size_t kRanked = (\d+);"), "results", "the best names by name that find ranks again by what the user is doing, and pages through", "src/tools.inl", None)
 fact("jolt_check_min", code("src/server.inl", r"if \(tick % (\d+) == 0\)\s*\n\s*for \(wchar_t c : FixedDrives\(\)\) LoadVolume\(c, false\);"),
      "min", "how often Seek looks for a newer copy of Jolt's index (and of its own)", "src/server.inl", None)
