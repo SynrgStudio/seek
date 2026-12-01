@@ -815,6 +815,15 @@ code, out = cli("grep", {"pattern": "paint_supports", "path": os.path.join(ROOT,
 check("grep: a mesh bigger than the pieces it is read in, every match with its line",
       all('%d: <triangle v1="%d"' % (i + 4, i) in out for i in marks) and "3 matching lines" in out and "weren't read" not in out, out)
 
+# hidden folders left out are named, with the way in (AppData in a user's folder)
+put("hidfold/shown/a.txt", "qzhidden fox\n")
+put("hidfold/Stash/b.txt", "qzhidden fox\n")
+subprocess.run(["attrib", "+h", os.path.join(ROOT, "hidfold", "Stash")], timeout=30)
+code, out = cli("grep", {"pattern": "qzhidden", "path": os.path.join(ROOT, "hidfold")})
+check("grep: hidden folders left out are named", "Hidden folders were left out (Stash): hidden: true searches them too." in out and "b.txt" not in out, out)
+code, out = cli("grep", {"pattern": "qzhidden", "path": os.path.join(ROOT, "hidfold"), "hidden": True})
+check("grep: and hidden: true searches them", "b.txt" in out and "Hidden folders were left out" not in out, out)
+
 # a word without digits isn't looked for inside a hash (cargo's build scripts), and a whole file name that nothing is
 # called is said first; a word with digits still finds the hash
 H = os.path.join(ROOT, "hashy")

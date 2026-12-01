@@ -877,6 +877,36 @@ std::shared_ptr<const std::vector<std::wstring>> IndexPick(const GrepQuery& q, s
         }
         std::sort(out->begin(), out->end(), [](const std::wstring& a, const std::wstring& b) { return WalkBefore(a, b); });
         out->erase(std::unique(out->begin(), out->end(), [](const std::wstring& a, const std::wstring& b) { return Key(a) == Key(b); }), out->end());
+        // What the user worked on lately first: under a time budget, the folders where something changed in the last
+        // 30 days come before the rest, the newest first (in a user's folder, a project touched yesterday before the
+        // tool caches). warm: each folder below the root, by key, and the newest change below it.
+        std::unordered_map<std::wstring, int64_t> warm;
+        {
+            const int64_t from = NowFt() - 30 * kDay;
+            std::lock_guard lk(g_actM);
+            for (const auto& [k, x] : g_act) {
+                if (x.time < from || !IsUnder(k, rootKey)) continue;
+                for (std::wstring d = ParentOf(k); d.size() > rootKey.size(); d = ParentOf(d)) {
+                    int64_t& t = warm[d];
+                    if (t >= x.time) break;  // and so are the folders above it
+                    t = x.time;
+                }
+            }
+        }
+        if (!warm.empty()) {
+            auto warmth = [&](const std::wstring& path) {  // of the nearest folder on its way with a change below it
+                for (std::wstring d = ParentOf(Key(path)); d.size() > rootKey.size(); d = ParentOf(d))
+                    if (const auto it = warm.find(d); it != warm.end()) return it->second;
+                return int64_t{0};
+            };
+            std::vector<std::pair<int64_t, size_t>> order(out->size());
+            for (size_t i = 0; i < out->size(); ++i) order[i] = {warmth((*out)[i]), i};
+            std::stable_sort(order.begin(), order.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+            std::vector<std::wstring> sorted;
+            sorted.reserve(out->size());
+            for (const auto& [t, i] : order) sorted.push_back(std::move((*out)[i]));
+            out->swap(sorted);
+        }
         return out;
     }
     return nullptr;
@@ -930,10 +960,13 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
         q.picked = IndexPick(q, &kept);
         q.keepAfter = q.picked && q.root.size() > 3 && kept <= 100000;
     }
+    // the budget is the whole call's: what picking the files took comes out of it (on a hard disk it took 18 s)
+    const uint64_t asked = q.budgetMs, spent = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count());
+    q.budgetMs = std::max<uint64_t>(500, asked > spent ? asked - spent : 0);
     GrepResult r = RunGrep(q);
     if (!r.error.empty()) return {r.error, true, false, false, L"bad_args"};  // a regex that doesn't parse, mostly
     std::wstring note, how = L"asked";
-    if (r.files.empty() && !q.ignoreCase && !q.regex) {  // the exact case said no: what ignoring it finds
+    if (r.files.empty() && !q.ignoreCase && !q.regex && !r.timedOut) {  // the exact case said no: what ignoring it finds (not after a cut: a second budget)
         GrepQuery q2 = q;
         q2.ignoreCase = true;
         GrepResult r2 = RunGrep(q2);
@@ -980,8 +1013,8 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
                 r.files.empty(), r.timedOut};
     }
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
-    const std::wstring budget = q.budgetMs % 1000 ? std::to_wstring(q.budgetMs / 1000) + L"." + std::to_wstring(q.budgetMs % 1000 / 100) + L" s"
-                                                  : std::to_wstring(q.budgetMs / 1000) + L" s";
+    const std::wstring budget = asked % 1000 ? std::to_wstring(asked / 1000) + L"." + std::to_wstring(asked % 1000 / 100) + L" s"
+                                             : std::to_wstring(asked / 1000) + L" s";
     std::wstring head = L"grep \"" + q.pattern + L"\"" + (q.without.empty() ? L"" : L" without \"" + q.without + L"\"") + L" in " + q.root + L": " + Thousands(lines) +
                         (lines == 1 ? L" matching line" : L" matching lines") +
                         L" in " + Thousands(r.files.size()) + (r.files.size() == 1 ? L" file" : L" files") + L" (searched " + Thousands(r.searched) +
@@ -1034,6 +1067,23 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
                    L" ms. Not everything was searched: there may be matches in the rest. " + how;
         else
             tail += L"Stopped at the time budget (" + budget + L"): not everything was searched. " + how;
+    }
+    // hidden folders left out (AppData in a user's folder): named, with the way in. Not .git and the like, hidden on
+    // purpose and of no one's interest.
+    if (!q.hidden && !r.hiddenDirs.empty()) {
+        std::vector<std::wstring> names;
+        std::unordered_set<std::wstring> seen;
+        for (const std::wstring& d : r.hiddenDirs) {
+            const std::wstring leaf = LeafOf(d);
+            if (leaf.empty() || leaf[0] == L'.' || leaf[0] == L'$' || JunkDirs().count(Lower(leaf))) continue;
+            const std::wstring rel = Relative(d, base);
+            if (seen.insert(Key(rel)).second) names.push_back(rel);
+        }
+        std::sort(names.begin(), names.end(), [](const std::wstring& x, const std::wstring& y) { return x.size() != y.size() ? x.size() < y.size() : x < y; });
+        std::wstring list;
+        for (size_t i = 0; i < names.size() && i < 4; ++i) list += (i ? L", " : L"") + names[i];
+        if (names.size() > 4) list += L", and " + Thousands(names.size() - 4) + L" more";
+        if (!list.empty()) tail += L"Hidden folders were left out (" + list + L"): hidden: true searches them too.\n";
     }
     // ignored: true on a folder that is itself left out: it was searched as asked without it, and kept in memory after
     if (q.ignored && ms > 1000 && !isFile && (RepoIgnore().Check(q.root, true) || AnySegment(Key(q.root), std::vector<std::wstring>(JunkDirs().begin(), JunkDirs().end()))))

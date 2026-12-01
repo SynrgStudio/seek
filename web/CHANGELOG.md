@@ -1,5 +1,11 @@
 # What changed in Seek's corpus
 
+## 2026-12-01, Seek 0.8.11
+
+- `project.version` is 0.8.11.
+- `notes/grep.md`, **The files**: picked from the index, the files where something changed in the last 30 days come first.
+- `notes/tools.md`, grep's **time budget**: it is the whole call's; hidden folders are left out unless `hidden` is true, and the answer names them.
+
 ## 2026-11-30, the length of a hash
 
 - New fact, read from the source: `find_hash_min_hex` (12). `notes/ranking.md` cites it where it says what a hash is.

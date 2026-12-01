@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.11
+
+- **`grep` with name globs on a big hard disk reads from the start, and keeps to its budget.** On the root of a 1 TB hard disk, `*.{html,js,jsx,ts,tsx,py,mjs}` answered "stopped at the time budget (60 s) before finding a match, after 0 files in 114,853 ms". Three things added up:
+  - picking the 18,000 files from the index took 18 s on a cold disk, outside the budget. Now the budget is the whole call's;
+  - each file's attributes were all read before the first file was searched, and on a cold disk that was the whole budget. Now each file is looked at and searched by the same thread, the big ones in a second round, so the search starts at once;
+  - a pattern with capitals that found nothing was searched again ignoring case, with a budget of its own, even after the first search ran out of time. Not any more after a cut.
+- **Picked from the index, the files where something changed lately come first.** Under a time budget, the folders with a change in the last 30 days are searched before the rest, the newest first, and a cut names the folders not reached, as a walk does.
+- **Hidden folders left out are named.** A grep of a user's folder never reached `AppData`, a hidden folder, and didn't say so: the project looked for was there. Now the answer says "Hidden folders were left out (AppData, …): hidden: true searches them too."
+
 ## 0.8.10
 
 - **`find` doesn't match a word inside a hash.** Looking for `cdb.exe` (a debugger that wasn't installed) answered 39 matches, nearly all Rust build scripts named like `build_script_build-9a1e767e9238dcdb.exe`, whose hex hash holds c, d and b in that order by chance. Now a word without digits isn't looked for inside a run of 12 or more hex characters with a digit among them, for names nor for close ones; a word with digits (`9238dcdb`) still finds the hash.

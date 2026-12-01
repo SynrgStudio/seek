@@ -817,6 +817,7 @@ struct GrepResult {
     std::unordered_map<std::wstring, int> kinds;     // the files met that aren't binary, by extension: for a glob to suggest
     bool timedOut = false, fromMemory = false, picked = false;
     std::vector<std::wstring> notReached;  // the time budget ended the walk: the folders of what was left
+    std::vector<std::wstring> hiddenDirs;  // hidden folders left out (without hidden), the first ones met
     std::wstring error;
 };
 
@@ -1234,7 +1235,8 @@ struct WalkFile {
 // each file, on the pool's threads, which have COM ready for document filters. false: stop or the deadline cut it short.
 template <class OnDir, class OnFile>
 bool WalkFolder(const std::wstring& root, IgnChain chain, const GrepQuery& q, bool inJunk, uint64_t deadline, const std::atomic<bool>& stop,
-                OnDir&& onDir, OnFile&& onFile, std::vector<std::wstring>* notReached = nullptr) {
+                OnDir&& onDir, OnFile&& onFile, std::vector<std::wstring>* notReached = nullptr, std::vector<std::wstring>* hiddenDirs = nullptr) {
+    std::mutex hdm;  // hiddenDirs, from the threads listing folders
     struct DirJob {
         std::wstring dir;
         IgnChain chain;
@@ -1268,7 +1270,13 @@ bool WalkFolder(const std::wstring& root, IgnChain chain, const GrepQuery& q, bo
             if (fd.cFileName[0] == L'.' && (!fd.cFileName[1] || (fd.cFileName[1] == L'.' && !fd.cFileName[2]))) continue;
             std::wstring path = Join(d.dir, fd.cFileName), key = Key(path), nameKey = Lower(fd.cFileName);
             if (PrivateLeaf(key, nameKey)) continue;  // the folders above were checked on the way down
-            if (!q.hidden && (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) continue;
+            if (!q.hidden && (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) {
+                if (hiddenDirs && (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {  // the answer names them (AppData)
+                    std::lock_guard lk(hdm);
+                    if (hiddenDirs->size() < 1000) hiddenDirs->push_back(path);
+                }
+                continue;
+            }
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
                 if (!inJunk && JunkDirs().count(nameKey)) continue;
@@ -1355,57 +1363,95 @@ bool WalkFolder(const std::wstring& root, IgnChain chain, const GrepQuery& q, bo
 // Searches the files picked from the index (q.picked) as a walk would have met them: hidden files and files in hidden
 // folders only with q.hidden, nothing only in the cloud, and the big ones last. false: the deadline cut it short.
 template <class OnFile>
-bool SearchPicked(const GrepQuery& q, uint64_t deadline, OnFile&& onFile) {
-    std::vector<WalkFile> soon, big;  // the big ones last, as a walk takes them
+bool SearchPicked(const GrepQuery& q, uint64_t deadline, OnFile&& onFile, std::vector<std::wstring>* notReached = nullptr,
+                  std::vector<std::wstring>* hiddenDirs = nullptr) {
+    // Each file is looked at (its attributes) and searched by the same thread, one after the other: looking at all of
+    // them first, on a hard disk, took the whole budget for 18,000 files, and the answer was "after 0 files". The big
+    // ones wait for a second round, as a walk takes them last.
+    std::mutex hm;
     std::unordered_map<std::wstring, bool> hiddenDir;  // folders below the root, by key: hidden or system
     const std::wstring rootKey = Key(q.root);
     auto hiddenOn = [&](const std::wstring& path) {  // a folder on the way from the root to the file
         for (size_t at = path.find(L'\\', rootKey.size() + 1); at != std::wstring::npos; at = path.find(L'\\', at + 1)) {
             const std::wstring dir = path.substr(0, at), key = Key(dir);
+            std::unique_lock lk(hm);
             auto it = hiddenDir.find(key);
             if (it == hiddenDir.end()) {
+                lk.unlock();
                 const DWORD a = GetFileAttributesW(LongPath(dir).c_str());
-                it = hiddenDir.emplace(key, a != INVALID_FILE_ATTRIBUTES && (a & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))).first;
+                const bool h = a != INVALID_FILE_ATTRIBUTES && (a & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM));
+                lk.lock();
+                it = hiddenDir.emplace(key, h).first;
+                if (h && hiddenDirs && hiddenDirs->size() < 1000) hiddenDirs->push_back(dir);
             }
             if (it->second) return true;
         }
         return false;
     };
-    for (const std::wstring& path : *q.picked) {
-        if (GetTickCount64() > deadline) return false;
-        WIN32_FILE_ATTRIBUTE_DATA d;
-        if (!GetFileAttributesExW(LongPath(path).c_str(), GetFileExInfoStandard, &d)) continue;  // gone since the index
-        if (d.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)) continue;
-        if (!q.hidden && ((d.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) || hiddenOn(path))) continue;
-        WalkFile f;
-        f.path = path;
-        f.key = Key(path);
-        f.nameKey = Lower(LeafOf(path));
-        const std::wstring ext = ExtOf(f.nameKey);
-        f.size = (static_cast<uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow;
-        f.doc = DocExts().count(ext) != 0;
-        if (f.doc && f.size > kDocMax) continue;
-        f.binaryExt = BinaryExts().count(ext) != 0;
-        (f.size > (256 << 10) && !f.binaryExt ? big : soon).push_back(std::move(f));
-    }
-    for (WalkFile& f : big) soon.push_back(std::move(f));
-    std::atomic<size_t> next{0};
+    const std::vector<std::wstring>& all = *q.picked;
+    std::vector<WalkFile> big;
+    std::mutex bm;
+    std::atomic<size_t> next{0}, nextBig{0};
     std::atomic<bool> late{false};
+    auto left = [&](const std::wstring& path) {  // the deadline came: where the rest is
+        if (!notReached) return;
+        std::lock_guard lk(hm);
+        if (notReached->size() < 200000) notReached->push_back(ParentOf(path));
+    };
     auto work = [&] {
         const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        for (size_t i; (i = next.fetch_add(1)) < soon.size();) {
-            if (GetTickCount64() > deadline) {
+        for (size_t i; (i = next.fetch_add(1)) < all.size();) {
+            const std::wstring& path = all[i];
+            if (late || GetTickCount64() > deadline) {
                 late = true;
-                break;
+                left(path);
+                continue;
             }
-            onFile(soon[i]);
+            WIN32_FILE_ATTRIBUTE_DATA d;
+            if (!GetFileAttributesExW(LongPath(path).c_str(), GetFileExInfoStandard, &d)) continue;  // gone since the index
+            if (d.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)) continue;
+            if (!q.hidden && ((d.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) || hiddenOn(path))) continue;
+            WalkFile f;
+            f.path = path;
+            f.key = Key(path);
+            f.nameKey = Lower(LeafOf(path));
+            const std::wstring ext = ExtOf(f.nameKey);
+            f.size = (static_cast<uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow;
+            f.doc = DocExts().count(ext) != 0;
+            if (f.doc && f.size > kDocMax) continue;
+            f.binaryExt = BinaryExts().count(ext) != 0;
+            if (f.size > (256 << 10) && !f.binaryExt) {
+                std::lock_guard lk(bm);
+                big.push_back(std::move(f));
+                continue;
+            }
+            onFile(f);
         }
         if (SUCCEEDED(co)) CoUninitialize();
     };
-    const unsigned nth = static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>({12, std::thread::hardware_concurrency(), soon.size()})));
-    std::vector<std::thread> workers;
-    for (unsigned i = 0; i < nth; ++i) workers.emplace_back(work);
-    for (auto& t : workers) t.join();
+    auto workBig = [&] {
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        for (size_t i; (i = nextBig.fetch_add(1)) < big.size();) {
+            if (late || GetTickCount64() > deadline) {
+                late = true;
+                left(big[i].path);
+                continue;
+            }
+            onFile(big[i]);
+        }
+        if (SUCCEEDED(co)) CoUninitialize();
+    };
+    const unsigned nth = static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>({12, std::thread::hardware_concurrency(), all.size()})));
+    {  // the first round, then the big ones
+        std::vector<std::thread> workers;
+        for (unsigned i = 0; i < nth; ++i) workers.emplace_back(work);
+        for (auto& t : workers) t.join();
+    }
+    {
+        std::vector<std::thread> workers;
+        for (unsigned i = 0; i < nth && i < big.size(); ++i) workers.emplace_back(workBig);
+        for (auto& t : workers) t.join();
+    }
     return !late;
 }
 
@@ -1598,7 +1644,7 @@ GrepResult RunGrep(const GrepQuery& q) {
                 }
                 searchFile(f);
             }
-        });
+        }, &res.notReached, &res.hiddenDirs);
     } else {
         const bool inJunk = q.ignored || AnySegment(rootKey, std::vector<std::wstring>(JunkDirs().begin(), JunkDirs().end()));
         const std::atomic<bool> never{false};
@@ -1614,7 +1660,7 @@ GrepResult RunGrep(const GrepQuery& q) {
                                   searchFile(f);
                               }
                           },
-                          &res.notReached);
+                          &res.notReached, &res.hiddenDirs);
     }
     // the order a single walk would give: a folder's files, then its subfolders, by name
     std::sort(res.files.begin(), res.files.end(), [](const FileHits& a, const FileHits& b) { return WalkBefore(a.path, b.path); });
