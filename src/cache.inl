@@ -72,6 +72,7 @@ void LoadCFile(CFile& c, const WalkFile& w) {
 
 // Reads a folder into memory, on its own thread.
 void CacheBuild(std::shared_ptr<KeptFolder> f) {
+    Background();  // its walk's threads take this (Inherit)
     std::unordered_map<std::wstring, IgnChain> dirs;
     std::unordered_map<std::wstring, CFile> files;
     std::mutex lm;
@@ -176,6 +177,7 @@ void CacheSaveList() {
 // At the start of the background process, on a thread of its own: reads the folders the last one kept, one at a
 // time. A search of one of them meanwhile waits for it, as it does for any folder being read.
 void CacheWarm() {
+    Background();
     std::vector<std::wstring> roots;
     {
         std::ifstream in(KeptFile(), std::ios::binary);
@@ -479,7 +481,7 @@ std::optional<GrepResult> CachedGrep(const GrepQuery& q, const Matcher& m, const
     } else {
         std::vector<std::thread> threads;
         const unsigned nth = std::max(2u, std::min(12u, std::thread::hardware_concurrency()));
-        for (unsigned i = 0; i < nth; ++i) threads.emplace_back(work);
+        for (unsigned i = 0; i < nth; ++i) threads.emplace_back(Inherit(work));
         for (auto& t : threads) t.join();
     }
     sl.unlock();

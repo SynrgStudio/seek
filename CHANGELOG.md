@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.13
+
+- **Searches don't wait for the CPU while builds run.** The background process ran entirely below normal priority, so that it would never compete with the user's work. But then, while a build took every core at normal priority, the searches agents wait on starved too: a regex grep of 7 Kotlin files answered "stopped at the time budget (6 s) before finding a match, after 0 files in 13,392 ms", and a `find` in the same folder took 27 s, while ripgrep, at normal priority, answered at once. Reproduced with every core busy: 25 to 38 s for a grep of 7 files. Now the process runs at normal priority, and only its bulk work runs below normal on threads of its own (indexing, reading folders into memory, the periodic saves): the same grep under the same load takes 0.5 to 0.8 s.
+
 ## 0.8.12
 
 - **A hidden folder left out isn't listed as one the time didn't reach.** A grep of a user's folder cut by its budget said "Not reached: …, AppData\Local, …" and, two lines below, that AppData was left out for being hidden, which read as if it would have been searched with more time. Now a folder that is hidden (or inside one) goes only in the line about hidden folders.

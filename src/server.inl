@@ -293,7 +293,10 @@ int DaemonMain() {
     LoadRules();  // before the watchers: they must already know what is private
     MoveOldData();
     StatsLoad();  // before the first call is counted
-    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    // Normal priority, as the programs the user runs: a whole process below normal starved the searches agents wait
+    // on while builds took every core (a grep of 7 files: 25 to 38 s), also through locks its slower threads held.
+    // The bulk work runs below normal on threads of its own instead: indexing, reading folders into memory, the
+    // periodic saves (Background).
     // only this user, and SYSTEM, can connect
     std::wstring sddl = L"D:P(A;;GA;;;SY)";
     HANDLE token;
@@ -311,9 +314,13 @@ int DaemonMain() {
     }
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, FALSE};
     ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr);
-    std::thread([] { LoadEverything(true); }).detach();
+    std::thread([] {
+        Background();
+        LoadEverything(true);
+    }).detach();
     ActStartWatching();
     std::thread([] {  // saves what it saw, watches drives that couldn't be, picks up a newer index from Jolt, and walks its own indexes again daily
+        Background();
         for (int tick = 1;; ++tick) {
             Sleep(60 * 1000);
             CacheExpire();

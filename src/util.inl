@@ -84,6 +84,22 @@ std::wstring Relative(const std::wstring& path, const std::wstring& root) {
     return path.substr(root.size() + (root.back() == L'\\' ? 0 : 1));
 }
 
+// ---- priority
+
+// The background process runs at normal priority, as the searches agents wait on must; its bulk work (indexing,
+// reading folders into memory, the periodic saves) runs below normal (Background), so that it yields to the user's
+// programs. The threads any work starts take the priority of the thread that starts them (Inherit).
+inline void Background() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); }
+
+template <class F>
+auto Inherit(F f) {
+    const int p = GetThreadPriority(GetCurrentThread());
+    return [p, f = std::move(f)](auto&&... a) mutable {
+        if (p != THREAD_PRIORITY_ERROR_RETURN) SetThreadPriority(GetCurrentThread(), p);
+        return f(std::forward<decltype(a)>(a)...);
+    };
+}
+
 // ---- time and numbers
 
 constexpr int64_t kSecond = 10000000LL, kMinute = 60 * kSecond, kHour = 60 * kMinute, kDay = 24 * kHour;

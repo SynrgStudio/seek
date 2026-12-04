@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-12-04, Seek 0.8.13
+
+- `project.version` is 0.8.13.
+- `notes/how-it-works.md`: **Priority** (it said **Low priority**): searches run at normal priority, the bulk work below normal.
+
 ## 2026-12-01, Seek 0.8.12
 
 - `project.version` is 0.8.12. The notes don't change.

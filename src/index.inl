@@ -225,7 +225,7 @@ std::shared_ptr<Volume> BuildIndex(wchar_t letter) {
         }
     };
     std::vector<std::thread> threads;
-    for (unsigned i = 0, n = std::max(2u, std::min(8u, std::thread::hardware_concurrency())); i < n; ++i) threads.emplace_back(work);
+    for (unsigned i = 0, n = std::max(2u, std::min(8u, std::thread::hardware_concurrency())); i < n; ++i) threads.emplace_back(Inherit(work));
     for (auto& t : threads) t.join();
     v->Seal();
     v->stamp = NowFt();
@@ -759,7 +759,7 @@ ScanOut ScanIndex(const std::vector<std::shared_ptr<const Volume>>& vols, const 
     };
     if (nth == 1) scan(0);  // a small folder: not worth starting threads
     else
-        for (unsigned t = 0; t < nth; ++t) th.emplace_back(scan, t);
+        for (unsigned t = 0; t < nth; ++t) th.emplace_back(Inherit(scan), t);
     for (auto& x : th) x.join();
     ScanOut out;
     for (unsigned t = 0; t < nth; ++t) {

@@ -165,7 +165,7 @@ void ForEach(size_t n, F fn) {
             for (size_t i = from; i < std::min(n, from + 64); ++i) fn(i);
     };
     std::vector<std::thread> th;
-    for (unsigned t = 1; t < nth; ++t) th.emplace_back(work);
+    for (unsigned t = 1; t < nth; ++t) th.emplace_back(Inherit(work));
     work();
     for (auto& x : th) x.join();
 }

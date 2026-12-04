@@ -1355,7 +1355,7 @@ bool WalkFolder(const std::wstring& root, IgnChain chain, const GrepQuery& q, bo
     };
     const unsigned nth = std::max(2u, std::min(12u, std::thread::hardware_concurrency()));
     std::vector<std::thread> workers;
-    for (unsigned i = 0; i < nth; ++i) workers.emplace_back(work);
+    for (unsigned i = 0; i < nth; ++i) workers.emplace_back(Inherit(work));
     for (auto& t : workers) t.join();
     return !late;
 }
@@ -1444,12 +1444,12 @@ bool SearchPicked(const GrepQuery& q, uint64_t deadline, OnFile&& onFile, std::v
     const unsigned nth = static_cast<unsigned>(std::max<size_t>(1, std::min<size_t>({12, std::thread::hardware_concurrency(), all.size()})));
     {  // the first round, then the big ones
         std::vector<std::thread> workers;
-        for (unsigned i = 0; i < nth; ++i) workers.emplace_back(work);
+        for (unsigned i = 0; i < nth; ++i) workers.emplace_back(Inherit(work));
         for (auto& t : workers) t.join();
     }
     {
         std::vector<std::thread> workers;
-        for (unsigned i = 0; i < nth && i < big.size(); ++i) workers.emplace_back(workBig);
+        for (unsigned i = 0; i < nth && i < big.size(); ++i) workers.emplace_back(Inherit(workBig));
         for (auto& t : workers) t.join();
     }
     return !late;
@@ -1611,7 +1611,7 @@ GrepResult RunGrep(const GrepQuery& q) {
         const std::wstring nameKey = Lower(LeafOf(q.root));
         const WalkFile one{q.root, rootKey, nameKey, (static_cast<uint64_t>(d.nFileSizeHigh) << 32) | d.nFileSizeLow,
                            DocExts().count(ExtOf(nameKey)) != 0, false};
-        std::thread([&] {  // with COM ready, for a document's filter
+        std::thread(Inherit([&] {  // with COM ready, for a document's filter
             const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             if (!one.doc && one.size > kTextMax) {  // the file asked for, over what is read whole: in parts
                 FileHits fh;
@@ -1632,7 +1632,7 @@ GrepResult RunGrep(const GrepQuery& q) {
                 searchFile(one);
             }
             if (SUCCEEDED(co)) CoUninitialize();
-        }).join();
+        })).join();
     } else if (q.picked) {
         res.picked = true;
         done = SearchPicked(q, deadline, [&](const WalkFile& f) {

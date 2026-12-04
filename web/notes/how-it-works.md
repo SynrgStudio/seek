@@ -1,7 +1,7 @@
 ---
 title: How it works: one process for every agent
 status: stable
-updated: 2026-11-11
+updated: 2026-12-04
 ---
 
 ```
@@ -26,7 +26,7 @@ Any program (find.rows, grep.rows…) ──────────────
 - **The pipe** carries a security descriptor that admits only the user and SYSTEM, and rejects remote clients.
 - **The connection stays open** for the whole session. The trip from client to answer and back takes 0.1 ms [overhead_ms].
 - **Calls run at once.** Each call of a session goes on a connection of its own, so the calls an agent sends at once run at once.
-- **Low priority.** The daemon runs at below-normal priority, so a burst of searches never competes with the user's work.
+- **Priority.** A search an agent waits on runs at normal priority, as the user's own programs do; the bulk work (indexing, reading folders into memory, saving what it saw) runs below normal, so it yields to the user's work. Until 0.8.13 the whole daemon ran below normal, and while builds took every core a search of a few files waited 10 to 40 s for its turn.
 - **Updates.**
   - A daemon from an older build makes way for a newer one: the first call from a newer `seek.exe` makes it save and exit.
   - Sessions opened before an update keep working, and get the new version's tools from their next call.

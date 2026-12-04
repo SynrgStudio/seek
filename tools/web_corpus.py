@@ -209,7 +209,7 @@ fact("grep_history_last_ms", last[0], last[1], "the same search after the last s
 DESIGN = "src/ of this version"
 fact("index_entry_bytes", code("src/index.inl", r"static_assert\(sizeof\(IdxNode\) == (\d+)"), "bytes", "the size of one name's entry in the drive index (Jolt's format): parent, name, folder or not, depth", "src/index.inl", None)
 fact("name_scan_threads", code("src/index.inl", r"work < 100000 \? 1u : std::max\(1u, std::min\((\d+)u"), "threads", "at most, to run every name through the fuzzy matching; one for under 100,000 names", "src/index.inl", None)
-fact("index_walk_threads", code("src/index.inl", r"n = std::max\(2u, std::min\((\d+)u, std::thread::hardware_concurrency\(\)\)\); i < n; \+\+i\) threads.emplace_back\(work\)"), "threads",
+fact("index_walk_threads", code("src/index.inl", r"n = std::max\(2u, std::min\((\d+)u, std::thread::hardware_concurrency\(\)\)\); i < n; \+\+i\) threads.emplace_back\(Inherit\(work\)\)"), "threads",
      "at most, to walk a drive when Seek makes its own index", "src/index.inl", None)
 fact("grep_threads", code("src/grep.inl", r"nth = std::max\(2u, std::min\((\d+)u"), "threads", "at most, to list a folder and read its files", "src/grep.inl", None)
 fact("binary_probe_kb", code("src/grep.inl", r"std::min<uint64_t>\(size, (\d+)\)") // 1024, "KB", "what grep reads of a file to tell it is binary; then the rest isn't read", "src/grep.inl", None)
