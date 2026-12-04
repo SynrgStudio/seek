@@ -815,6 +815,25 @@ code, out = cli("grep", {"pattern": "paint_supports", "path": os.path.join(ROOT,
 check("grep: a mesh bigger than the pieces it is read in, every match with its line",
       all('%d: <triangle v1="%d"' % (i + 4, i) in out for i in marks) and "3 matching lines" in out and "weren't read" not in out, out)
 
+# files over 16 MB: left out by default and named, with the way in; large: true reads them, in parts. And a match inside
+# a long base64 run (an image embedded in a chat log) is left out as chance, and counted
+import base64 as b64mod, random as rnd
+rnd.seed(7)
+os.makedirs(os.path.join(ROOT, "biglog"), exist_ok=True)
+with open(os.path.join(ROOT, "biglog", "session.jsonl"), "w") as f:
+    filler = '{"role":"user","text":"nothing to see here, just filler for size"}\n'
+    for i in range(380000):
+        f.write(filler if i != 200000 else '{"role":"user","text":"wiring qzesp32 boards"}\n')
+blob = b64mod.b64encode(bytes(rnd.getrandbits(8) for _ in range(600))).decode()
+blob = blob[:300] + "qzesp32" + blob[300:]
+put("biglog/small.jsonl", '{"image":"data:image/png;base64,' + blob + '"}\n{"text":"talk about qzesp32 boards"}\n')
+code, out = cli("grep", {"pattern": "qzesp32", "path": os.path.join(ROOT, "biglog")})
+check("grep: a file over 16 MB is named, with large: true to read it", "large: true reads them" in out and "session.jsonl" in out
+      and "1 matching line" in out, out)
+check("grep: a match inside a long base64 run is left out, and counted", "talk about qzesp32" in out and "1 match was inside long base64 runs" in out, out)
+code, out = cli("grep", {"pattern": "qzesp32", "path": os.path.join(ROOT, "biglog"), "large": True, "time_budget_ms": 30000})
+check("grep: large: true reads it, in parts", "200001: {\"role\":\"user\",\"text\":\"wiring qzesp32 boards\"}" in out and "2 matching lines" in out, out)
+
 # hidden folders left out are named, with the way in (AppData in a user's folder)
 put("hidfold/shown/a.txt", "qzhidden fox\n")
 put("hidfold/Stash/b.txt", "qzhidden fox\n")

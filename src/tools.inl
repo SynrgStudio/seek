@@ -948,6 +948,7 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
     q.documents = ArgBool(a, "documents", true);
     q.hidden = ArgBool(a, "hidden", false);
     q.ignored = ArgBool(a, "ignored", false);
+    q.large = ArgBool(a, "large", false);
     q.budgetMs = static_cast<uint64_t>(ArgInt(a, "time_budget_ms", 6000, 500, 60000));
     const int limit = rows ? ArgInt(a, "limit", 2000, 1, 100000) : ArgInt(a, "limit", 30, 1, 300), offset = ArgInt(a, "offset", 0, 0, 1000000);
     const bool summary = ArgBool(a, "summary", false);
@@ -1121,8 +1122,11 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
         std::wstring names;
         for (const auto& [p, size] : r.bigFiles) names += (names.empty() ? L"" : L", ") + Relative(p, base) + L" (" + SizeText(size) + L")";
         tail += Thousands(r.big) + (r.big == 1 ? L" file over 16 MB wasn't read: " : L" files over 16 MB weren't read: ") + names +
-                (r.big > r.bigFiles.size() ? L", …" : L"") + L".\n";
+                (r.big > r.bigFiles.size() ? L", …" : L"") + L" (large: true reads them, in parts).\n";
     }
+    if (r.base64)
+        tail += Thousands(r.base64) + (r.base64 == 1 ? L" match was" : L" matches were") +
+                L" inside long base64 runs (images or files embedded in the text), and left out as chance.\n";
     if (r.unreadable) {
         std::wstring names;
         for (const std::wstring& p : r.unreadableFiles) names += (names.empty() ? L"" : L", ") + Relative(p, base);

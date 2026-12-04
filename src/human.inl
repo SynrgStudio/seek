@@ -619,7 +619,7 @@ void ShowGrep(const Ask& a, Page& pg, size_t from, bool stepping) {
         args += ",\"glob\":[" + list + "]";
     }
     if (!a.without.empty()) args += Field("without", a.without);
-    if (a.all) args += Field("ignored", true) + Field("hidden", true);
+    if (a.all) args += Field("ignored", true) + Field("hidden", true) + Field("large", true);  // -a: everything there is
     args += Field("limit", static_cast<int>(std::min<size_t>(from + n, 100000))) + "}";
     const ToolOut o = AskSeek("grep.rows", args);
     if (o.error) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.14
+
+- **`grep` reads files over 16 MB with `large: true`.** The description said files over 16 MB were skipped "unless ignored is true", but `ignored` never covered size: a search of 1,660 chat logs with `ignored: true` left 76 big ones out, and 6 of them had the text. `ignored` stays about `.gitignore` and dependency folders; the new `large: true` reads the big files, in parts, as a file given as the path always was. The answer naming the big files left out says how to read them, and the description says which option covers what. `seek g -a` includes them.
+- **A match inside a long base64 run is left out as chance.** In logs with images embedded as base64, a short word showed up inside the encoded data, on lines of 100,000 characters. A match inside a run of 256 or more base64 characters (capitals, small letters and digits) is now left out, and the answer says how many were; a pattern of 32 characters or more is still looked for there, as it may be base64 itself.
+
 ## 0.8.13
 
 - **Searches don't wait for the CPU while builds run.** The background process ran entirely below normal priority, so that it would never compete with the user's work. But then, while a build took every core at normal priority, the searches agents wait on starved too: a regex grep of 7 Kotlin files answered "stopped at the time budget (6 s) before finding a match, after 0 files in 13,392 ms", and a `find` in the same folder took 27 s, while ripgrep, at normal priority, answered at once. Reproduced with every core busy: 25 to 38 s for a grep of 7 files. Now the process runs at normal priority, and only its bulk work runs below normal on threads of its own (indexing, reading folders into memory, the periodic saves): the same grep under the same load takes 0.5 to 0.8 s.

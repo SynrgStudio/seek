@@ -1,7 +1,7 @@
 ---
 title: The three tools, and their query language
 status: stable
-updated: 2026-11-26
+updated: 2026-12-04
 ---
 
 All three are read-only. Each answer says why each result is there. A long answer is cut, with a note on how to see more.
@@ -62,9 +62,10 @@ In a folder, or in a single file.
 - **What it reads.** Code and text in UTF-8, UTF-16 or the system code page. Documents through the text filters Windows has: PDF and RTF filters come with Windows; Word and Excel need Office or its filter pack. Inside a 3MF (a 3D printing project, a zip of XML), the text parts: meshes, settings, metadata; a match's path is the file's and then the part's (`model.3mf\3D\3dmodel.model`), with the part's own line numbers.
 - **What it skips.**
   - It follows `.gitignore`, `.git\info\exclude`, the user's global excludes and `.ignore`.
-  - It skips dependency folders, binaries, files only in the cloud, and files over 16 MB [grep_file_max_mb]. The answer names the big files it skipped.
+  - It skips dependency folders, binaries, files only in the cloud, and files over 16 MB [grep_file_max_mb]. The answer names the big files it skipped; `large: true` reads them, in parts.
   - A file given as the path is read whatever its size.
-  - `ignored: true` searches all of those too.
+  - `ignored: true` searches what `.gitignore` and dependency folders leave out; `large: true`, the files over 16 MB; `hidden: true`, hidden files and folders.
+  - A match inside a long run of base64 (an image or a file embedded in JSON or HTML) is chance, and left out; the answer says how many.
 - **The pattern.** Literal by default; `regex: true` makes it an ECMAScript regex. It ignores case unless the pattern has capitals.
 - **Shaping the answer.**
   - `glob`, `context`, `limit`, `offset` and `summary`. When every glob is a name (`*.gradle`, `Cargo.toml`), the files come from the index instead of a walk, so even a whole drive answers in a moment.

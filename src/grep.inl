@@ -787,6 +787,7 @@ int Around::Ahead() const { return block ? kBlockMax : after; }
 struct FileHits {
     std::wstring path;
     int matches = 0;  // lines that match
+    int base64 = 0;   // matches inside long base64 runs (data embedded in text), left out
     bool doc = false;
     std::vector<LineHit> lines;
 };
@@ -796,6 +797,7 @@ struct GrepQuery {
     std::wstring without;  // lines with this are left out: literal or a regex like the pattern, the same case rule
     bool regex = false, ignoreCase = true, documents = true, hidden = false;
     bool ignored = false;  // also what .gitignore leaves out, and dependency and cache folders
+    bool large = false;    // also files over 16 MB, read in parts
     std::vector<std::wstring> include, exclude;  // lowercase globs: on the name, or on the path below root with a '\'
     Around context;
     int perFile = 5;
@@ -818,6 +820,7 @@ struct GrepResult {
     bool timedOut = false, fromMemory = false, picked = false;
     std::vector<std::wstring> notReached;  // the time budget ended the walk: the folders of what was left
     std::vector<std::wstring> hiddenDirs;  // hidden folders left out (without hidden), the first ones met
+    uint64_t base64 = 0;  // matches left out for being inside long base64 runs
     std::wstring error;
 };
 
@@ -981,6 +984,26 @@ bool LeftOut(const Matcher& m, const std::wstring& text, const std::wstring& hay
 
 // The matching lines of text[from, to), the first line of text being firstLine; the context around them may come from
 // outside that range (a file read in parts keeps the lines around each part at hand).
+// Is [pos, pos + len) inside a long run of base64 (an image or a file embedded in JSON or HTML)? A short word found
+// there is chance: "esp32" in a chat log's embedded pictures. A run of 256 characters or more of the base64 alphabet,
+// with capitals, small letters and digits in it.
+bool InBase64(const std::wstring& t, size_t pos, size_t len) {
+    auto b64 = [](wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'+' || c == L'/'; };
+    size_t s = pos, e = pos + len;
+    for (size_t k = pos; k < e; ++k)
+        if (!b64(t[k])) return false;
+    while (s > 0 && b64(t[s - 1]) && pos - s < 4096) --s;
+    while (e < t.size() && b64(t[e]) && e - pos < 4096) ++e;
+    if (e - s < 256) return false;
+    bool up = false, low = false, digit = false;
+    for (size_t k = s; k < e; ++k) {
+        up = up || iswupper(t[k]);
+        low = low || iswlower(t[k]);
+        digit = digit || iswdigit(t[k]);
+    }
+    return up && low && digit;
+}
+
 void FindInText(const Matcher& m, const std::wstring& text, FileHits& fh, int perFile, const Around& context, size_t from = 0,
                 size_t to = std::wstring::npos, int firstLine = 1) {
     if (!m.regex || !m.alts.empty()) {  // text: the pattern, or the plain texts of a regex, without the regex engine
@@ -994,6 +1017,8 @@ void FindInText(const Matcher& m, const std::wstring& text, FileHits& fh, int pe
         const size_t np = m.alts.empty() ? 1 : m.alts.size();
         std::vector<size_t> next(np);  // where each text is next
         for (size_t k = 0; k < np; ++k) next[k] = hay.find(pats[k], from);
+        bool shortPats = true;  // a long pattern may be base64 itself: then it is looked for there too
+        for (size_t k = 0; k < np; ++k) shortPats = shortPats && pats[k].size() < 32;
         size_t counted = 0;
         int line = firstLine;
         std::vector<std::pair<size_t, size_t>> at;
@@ -1002,6 +1027,14 @@ void FindInText(const Matcher& m, const std::wstring& text, FileHits& fh, int pe
             if (pos == std::wstring::npos || pos >= to) break;
             line += static_cast<int>(std::count(text.begin() + counted, text.begin() + pos, L'\n'));
             counted = pos;
+            if (shortPats) {  // inside base64: left out, and the next one of that text looked for
+                const size_t k = static_cast<size_t>(std::min_element(next.begin(), next.end()) - next.begin());
+                if (InBase64(text, pos, pats[k].size())) {
+                    ++fh.base64;
+                    next[k] = hay.find(pats[k], pos + 1);
+                    continue;
+                }
+            }
             size_t eol = text.find(L'\n', pos);  // one per line
             if (eol == std::wstring::npos) eol = text.size();
             const size_t sol = pos == 0 ? 0 : text.rfind(L'\n', pos - 1) + 1;  // the line's start (npos + 1 is 0)
@@ -1548,7 +1581,7 @@ GrepResult RunGrep(const GrepQuery& q) {
     if (auto kept = CachedGrep(q, m, pre)) return std::move(*kept);
     const uint64_t deadline = GetTickCount64() + q.budgetMs;
     std::mutex fm;
-    std::atomic<uint64_t> searched{0}, docs{0}, big{0}, binaries{0}, unreadable{0}, textBytes{0};
+    std::atomic<uint64_t> searched{0}, docs{0}, big{0}, binaries{0}, unreadable{0}, textBytes{0}, base64{0};
 
     auto searchFile = [&](const WalkFile& j) {
         if (PackageExts().count(ExtOf(j.nameKey))) {  // a 3MF: its text parts
@@ -1575,6 +1608,23 @@ GrepResult RunGrep(const GrepQuery& q) {
                 return;
             }
             ++docs;
+        } else if (q.large && j.size > kTextMax) {  // large: true, a file over 16 MB, in parts
+            bool cut = false;
+            const ReadOutcome r = StreamFile(m, pre, j.path, fh, q.perFile, q.context, deadline, cut);
+            if (r == ReadOutcome::Binary) ++binaries;
+            if (r == ReadOutcome::Fail) {
+                ++unreadable;
+                std::lock_guard lk(fm);
+                if (res.unreadableFiles.size() < kNamedSkips) res.unreadableFiles.push_back(j.path);
+            }
+            if (r != ReadOutcome::Ok) return;
+            ++searched;
+            base64 += fh.base64;
+            if (fh.matches) {
+                std::lock_guard lk(fm);
+                res.files.push_back(std::move(fh));
+            }
+            return;
         } else {
             const ReadOutcome r = ReadText(j.path, j.size, text, &pre);
             if (r == ReadOutcome::Ok || r == ReadOutcome::NoMatch) textBytes += j.size;
@@ -1594,6 +1644,7 @@ GrepResult RunGrep(const GrepQuery& q) {
         }
         ++searched;
         FindInText(m, text, fh, q.perFile, q.context);
+        base64 += fh.base64;
         if (fh.matches) {
             std::lock_guard lk(fm);
             res.files.push_back(std::move(fh));
@@ -1669,6 +1720,7 @@ GrepResult RunGrep(const GrepQuery& q) {
     res.big = big;
     res.binaries = binaries;
     res.unreadable = unreadable;
+    res.base64 = base64;
     res.timedOut = !done;
     if (done && (!q.picked || q.keepAfter) && ra != INVALID_FILE_ATTRIBUTES && (ra & FILE_ATTRIBUTE_DIRECTORY)) CacheAfterWalk(q, textBytes);
     return res;

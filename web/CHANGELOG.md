@@ -1,5 +1,11 @@
 # What changed in Seek's corpus
 
+## 2026-12-04, Seek 0.8.14
+
+- `project.version` is 0.8.14.
+- `notes/tools.md`, grep's **What it skips**: `large: true` reads the files over 16 MB, and what `ignored` and `hidden` cover; a match inside a long base64 run is left out as chance.
+- `notes/cli.md`: `-a` includes the files over 16 MB.
+
 ## 2026-12-04, Seek 0.8.13
 
 - `project.version` is 0.8.13.

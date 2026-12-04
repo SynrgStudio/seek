@@ -420,7 +420,7 @@ std::optional<GrepResult> CachedGrep(const GrepQuery& q, const Matcher& m, const
     }
     std::mutex fm;
     std::atomic<size_t> next{0};
-    std::atomic<uint64_t> searched{0}, docs{0}, big{0}, binaries{0}, unreadable{0};
+    std::atomic<uint64_t> searched{0}, docs{0}, big{0}, binaries{0}, unreadable{0}, base64{0};
     auto work = [&] {
         std::wstring text;
         for (size_t i; (i = next++) < picked.size();) {
@@ -442,6 +442,22 @@ std::optional<GrepResult> CachedGrep(const GrepQuery& q, const Matcher& m, const
                     continue;
                 }
                 case kcBig:
+                    if (q.large) {  // large: true, read from the disk in parts (kept folders don't hold files that big)
+                        FileHits fh;
+                        fh.path = c.path;
+                        bool cut = false;
+                        const ReadOutcome r = StreamFile(m, pre, c.path, fh, q.perFile, q.context, GetTickCount64() + q.budgetMs, cut);
+                        if (r == ReadOutcome::Binary) ++binaries;
+                        if (r != ReadOutcome::Ok) continue;
+                        ++searched;
+                        base64 += fh.base64;
+                        if (fh.matches) {
+                            std::lock_guard lk(fm);
+                            res.files.push_back(std::move(fh));
+                        }
+                        continue;
+                    }
+                    [[fallthrough]];
                 case kcFail: {  // passed over: the answer says so
                     if (c.kind == kcBig) ++big;
                     else ++unreadable;
@@ -466,9 +482,11 @@ std::optional<GrepResult> CachedGrep(const GrepQuery& q, const Matcher& m, const
             if (fh.doc) {
                 ++docs;
                 FindInText(m, c.doc, fh, q.perFile, q.context);
+                base64 += fh.base64;
             } else {
                 if (DecodeBytes(c.raw.p.get(), c.raw.n, text, &pre) == ReadOutcome::NoMatch) continue;
                 FindInText(m, text, fh, q.perFile, q.context);
+                base64 += fh.base64;
             }
             if (fh.matches) {
                 std::lock_guard lk(fm);
@@ -491,5 +509,6 @@ std::optional<GrepResult> CachedGrep(const GrepQuery& q, const Matcher& m, const
     res.big = big;
     res.binaries = binaries;
     res.unreadable = unreadable;
+    res.base64 = base64;
     return res;
 }
