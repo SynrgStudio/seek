@@ -296,6 +296,9 @@ pub(crate) fn start(exe: &Path, home: Option<&Path>) -> io::Result<()> {
     const NEW_GROUP: u32 = 0x0000_0200;
     const UNICODE_ENV: u32 = 0x0000_0400;
     const BREAKAWAY: u32 = 0x0100_0000;
+    // The system folder as its current folder, not this program's: a process holds its current folder, and Windows
+    // doesn't delete a folder a process holds (a daemon started from a project kept it undeletable while it ran).
+    let here: Vec<u16> = format!("{}\\System32", std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into())).encode_utf16().chain([0]).collect();
     for flags in [DETACHED | NEW_GROUP | UNICODE_ENV | BREAKAWAY, DETACHED | NEW_GROUP | UNICODE_ENV] {
         let mut cmd: Vec<u16> = format!("\"{}\" --daemon", exe.display()).encode_utf16().chain([0]).collect();
         // SAFETY: all-zero is a valid StartupInfo and ProcessInfo (null pointers, zero sizes).
@@ -304,7 +307,7 @@ pub(crate) fn start(exe: &Path, home: Option<&Path>) -> io::Result<()> {
         let mut pi: ProcessInfo = unsafe { std::mem::zeroed() };
         // SAFETY: every pointer is to a live, NUL-terminated buffer of this function, or null; no handle is inherited.
         let ok = unsafe {
-            CreateProcessW(app.as_ptr(), cmd.as_mut_ptr(), std::ptr::null(), std::ptr::null(), 0, flags, env.as_ptr().cast(), std::ptr::null(), &mut si, &mut pi)
+            CreateProcessW(app.as_ptr(), cmd.as_mut_ptr(), std::ptr::null(), std::ptr::null(), 0, flags, env.as_ptr().cast(), here.as_ptr(), &mut si, &mut pi)
         };
         if ok != 0 {
             // SAFETY: handles CreateProcessW just gave.

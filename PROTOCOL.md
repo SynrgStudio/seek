@@ -219,7 +219,7 @@ Seek is installed in `%LOCALAPPDATA%\Programs\Seek\seek.exe`. A program may also
 **When the pipe isn't there:**
 
 1. Of the `seek.exe` the program knows (the installed one, and its own copy if it has one), start the newest. At the same version, the installed one. `seek.exe --version` prints `seek X.Y.Z`.
-2. Start it as `"<path>" --daemon`, with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`, and `CREATE_BREAKAWAY_FROM_JOB` when allowed (try with it, then without), so that it outlives the program. Without the `SEEK_HOME` variable set: that makes a separate instance, with data and a pipe of its own.
+2. Start it as `"<path>" --daemon`, with `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`, and `CREATE_BREAKAWAY_FROM_JOB` when allowed (try with it, then without), so that it outlives the program. Give it the system folder (`%SystemRoot%\System32`) as its current folder: a process holds its current folder, and Windows doesn't delete a folder a process holds. From 0.8.15 the daemon moves there itself as it starts. Without the `SEEK_HOME` variable set: that makes a separate instance, with data and a pipe of its own.
 3. Wait for the pipe, trying every 100 ms for up to 15 seconds.
 
 **When the pipe is there:**

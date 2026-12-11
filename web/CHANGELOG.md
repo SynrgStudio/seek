@@ -1,5 +1,9 @@
 # What changed in Seek's corpus
 
+## 2026-12-11, Seek 0.8.15
+
+- `project.version` is 0.8.15. The notes don't change.
+
 ## 2026-12-04, Seek 0.8.14
 
 - `project.version` is 0.8.14.

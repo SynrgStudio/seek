@@ -948,6 +948,19 @@ if not CI:
         code, out = cli("find", {"query": "qqzzvvxxnothing"}, via="--call")
         check("find: nothing on every drive says WSL's files aren't on them, and how to look there", "\\\\wsl.localhost\\" + distros[0] in out, out)
 subprocess.run([EXE, "--stop"], timeout=60)  # the background process these started
+
+# the background process doesn't hold the folder it was started from: that folder can be deleted while it runs
+CWD = os.path.join(TMP, "seek-test-cwd")
+shutil.rmtree(CWD, ignore_errors=True)
+os.makedirs(CWD)
+subprocess.run([EXE, "--call", "find", json.dumps({"query": "engine.cpp", "path": S})], cwd=CWD, capture_output=True, timeout=120)
+try:
+    os.rmdir(CWD)
+    gone = True
+except OSError as e:
+    gone = str(e)
+check("daemon: the folder it was started from can be deleted while it runs", gone is True, str(gone))
+subprocess.run([EXE, "--stop"], timeout=60)
 # ---- a watcher that loses every batch of changes (too many at once): what was made, renamed and deleted comes from the
 # drive's journal instead. An instance of its own, as the setting is read once.
 if not CI:

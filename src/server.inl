@@ -287,7 +287,10 @@ void MoveOldData() {
     RemoveDirectoryW(old.c_str());  // when something still holds a copy, the next start finishes it
 }
 
+std::wstring SystemFolder();
+
 int DaemonMain() {
+    SetCurrentDirectoryW(SystemFolder().c_str());  // whoever started it: the folder it ran in can be deleted (SystemFolder)
     HANDLE mx = CreateMutexW(nullptr, TRUE, MutexName().c_str());  // held until it exits: --stop waits on it
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;  // one is running
     (void)mx;
@@ -358,15 +361,24 @@ std::wstring ExePath() {
     return p;
 }
 
+// The system folder: the background process's current folder. A process holds its current folder, and Windows doesn't
+// delete a folder a process holds: started from a project, the daemon kept it undeletable for as long as it ran.
+std::wstring SystemFolder() {
+    wchar_t d[MAX_PATH];
+    const UINT n = GetSystemDirectoryW(d, MAX_PATH);
+    return n && n < MAX_PATH ? std::wstring(d, n) : L"C:\\Windows\\System32";
+}
+
 void StartDaemon() {
     std::wstring cmd = L"\"" + ExePath() + L"\" --daemon";
+    const std::wstring here = SystemFolder();  // not the caller's folder: see SystemFolder
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
     // out of the agent's job when allowed: the daemon outlives the session that started it
     DWORD flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB;
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr, &si, &pi)) {
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, here.c_str(), &si, &pi)) {
         flags &= ~CREATE_BREAKAWAY_FROM_JOB;
-        if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr, &si, &pi)) return;
+        if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, here.c_str(), &si, &pi)) return;
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);

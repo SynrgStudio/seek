@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.15
+
+- **The background process no longer holds the folder it was started from.** It kept the current folder of whoever started it (an agent's session in a project, the first call of the day), and Windows doesn't delete a folder a process holds: after the project moved to another drive, its old folder emptied but stayed, "being used by another process", for as long as Seek ran. Now the background process moves to the system folder as it starts, and Seek starts it from there. The Rust client does too, and `PROTOCOL.md` says so for other programs that start it.
+
 ## 0.8.14
 
 - **`grep` reads files over 16 MB with `large: true`.** The description said files over 16 MB were skipped "unless ignored is true", but `ignored` never covered size: a search of 1,660 chat logs with `ignored: true` left 76 big ones out, and 6 of them had the text. `ignored` stays about `.gitignore` and dependency folders; the new `large: true` reads the big files, in parts, as a file given as the path always was. The answer naming the big files left out says how to read them, and the description says which option covers what. `seek g -a` includes them.
