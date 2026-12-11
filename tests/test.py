@@ -1053,7 +1053,7 @@ if not CI:
         except OSError:
             pass
         time.sleep(0.3)
-    for _ in range(120):  # the start reads the journals before it says what it found there
+    for _ in range(360):  # the start reads the journals before it says what it found there (whole: minutes, on a busy PC)
         r = subprocess.run([EXE, "--status"], capture_output=True, timeout=60).stdout.decode("utf-8", "replace")
         if "Catching up" not in r:
             break
