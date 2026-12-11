@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-12-11, Seek 0.8.16
+
+- `project.version` is 0.8.16.
+- `notes/ranking.md`: a hyphen or an underscore typed for another separator still finds the name.
+
 ## 2026-12-11, Seek 0.8.15
 
 - `project.version` is 0.8.15. The notes don't change.

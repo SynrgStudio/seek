@@ -383,6 +383,9 @@ bool InScope(const Volume& v, uint32_t i, uint32_t scope, uint8_t scopeDepth) {
 
 struct NameQuery {
     std::vector<std::wstring> words, exts, notWords, pathParts;
+    // each word without its - and _, or empty when it has none: tried when the word as typed doesn't match, so that
+    // "foo-bar.exe" finds "Foo Bar.exe" (a separator typed for another), and a name with the hyphen stays exact
+    std::vector<std::wstring> loose;
     std::vector<std::vector<std::wstring>> globs;  // one of each group must match: "*.{ts,tsx}" is a group of two
     std::vector<std::wstring> phrases;  // "in quotes": in the name as typed, whole words (they are among the words too)
     std::vector<std::vector<std::wstring>> anyPhrases;  // "{alpha,beta gamma}": one of each group in the name, as phrases are
@@ -475,6 +478,10 @@ NameQuery ParseNameQuery(const std::wstring& q) {
         else if (l.find_first_of(L"*?{") != std::wstring::npos) out.globs.push_back(ExpandBraces(l));
         else {
             out.words.push_back(l);  // fuzzy, for the score; in quotes, also as typed
+            std::wstring lo;
+            for (const wchar_t c : l)
+                if (c != L'-' && c != L'_') lo += c;
+            out.loose.push_back(lo.size() != l.size() && !lo.empty() && !inQuotes ? lo : L"");
             if (inQuotes) out.phrases.push_back(l);
         }
     }
@@ -611,9 +618,16 @@ bool NameMatch(const NameQuery& q, const wchar_t* name, size_t n, bool dir, int&
         if (!ok) return false;
     }
     score = 0;
-    for (const std::wstring& w : q.words) {
+    for (size_t wi = 0; wi < q.words.size(); ++wi) {
+        const std::wstring* used = &q.words[wi];
         int s;
-        if (!FuzzyMatch(name, n, w, s, nullptr)) return false;
+        if (!FuzzyMatch(name, n, *used, s, nullptr)) {  // as typed, then without its - and _ (q.loose)
+            if (wi >= q.loose.size() || q.loose[wi].empty()) return false;
+            used = &q.loose[wi];
+            // only a real match: without its separators a word's letters are found scattered in far more names
+            if (!FuzzyMatch(name, n, *used, s, nullptr) || s <= kNearFloor) return false;
+        }
+        const std::wstring& w = *used;
         if (!HasDigit(w)) {  // matched: not only inside a hash, though (checked after, as few names match at all)
             thread_local std::wstring masked;
             if (MaskHashes(name, n, masked) && !FuzzyMatch(masked.c_str(), n, w, s, nullptr)) return false;

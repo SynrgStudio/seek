@@ -843,6 +843,17 @@ check("grep: hidden folders left out are named", "Hidden folders were left out (
 code, out = cli("grep", {"pattern": "qzhidden", "path": os.path.join(ROOT, "hidfold"), "hidden": True})
 check("grep: and hidden: true searches them", "b.txt" in out and "Hidden folders were left out" not in out, out)
 
+# a hyphen or underscore typed for another separator: "qzfoo-qzbar.exe" finds "Qzfoo Qzbar.exe"; a name with the
+# hyphen itself stays an exact name
+put("hyph/Qzfoo Qzbar.exe", "MZ")
+put("hyph/qzfoo-qzbaz.md", "x")
+code, out = cli("find", {"query": "qzfoo-qzbar.exe", "path": os.path.join(ROOT, "hyph")})
+check("find: a hyphen typed for a space", "Qzfoo Qzbar.exe" in out and "close to what was typed" not in out, out)
+code, out = cli("find", {"query": "qzfoo_qzbar.exe", "path": os.path.join(ROOT, "hyph")})
+check("find: an underscore typed for a space", "Qzfoo Qzbar.exe" in out and "close to what was typed" not in out, out)
+code, out = cli("find", {"query": "qzfoo-qzbaz.md", "path": os.path.join(ROOT, "hyph")})
+check("find: a name with the hyphen itself is still exact", "qzfoo-qzbaz.md" in out and "exact name" in out, out)
+
 # a word without digits isn't looked for inside a hash (cargo's build scripts), and a whole file name that nothing is
 # called is said first; a word with digits still finds the hash
 H = os.path.join(ROOT, "hashy")

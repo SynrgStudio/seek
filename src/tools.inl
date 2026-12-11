@@ -652,7 +652,11 @@ ToolOut FindCore(const Json& a, size_t rows) {
     const std::wstring count = (exact ? L"" : L"about ") + Thousands(matches) + (matches == 1 ? L" match" : L" matches");
     std::wstring head = L"find \"" + query + L"\" " + where + (scope.empty() ? L"" : L" (paths relative to it, subfolders included)") + L": ";
     if (!shown) {
-        if (!skipped && !offset) return {L"Nothing named like \"" + query + L"\" " + where + L" still exists (the index had some that are gone).", false, true};
+        // the index had names like it, all gone from the disk since: said as what it is, not as if the one asked for were
+        if (!skipped && !offset)
+            return {L"Nothing named like \"" + query + L"\" " + where + L". (The index had " + Thousands(gone) + (gone == 1 ? L" name" : L" names") +
+                        L" like it that aren't on the disk any more. For text inside files, use grep.)",
+                    false, true};
         if (after) return {head + count + L"; paging goes through the best " + Thousands(kRanked) + L" by name, and offset " + std::to_wstring(offset) +
                            L" is past them. Narrow the query, add path, or use summary for counts.\n" + building};
         return {head + count + L", so offset " + std::to_wstring(offset) + L" is past the last one.\n" + building};

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.16
+
+- **`find`: a hyphen or an underscore typed for a space still finds the name.** `foo-bar.exe` didn't find a program called `Foo Bar.exe`: the hyphen was one more letter to find in order, and no name had it. Now a word that doesn't match as typed is tried again without its `-` and `_`, so the separators stand for one another. As typed comes first, so a name with the hyphen itself stays an exact name; without them, a word must match for real, not only by letters scattered along a name.
+- **An answer with nothing no longer reads as if the name asked for were deleted.** When every name like the query that the index had was gone from the disk, `find` said "Nothing named like … still exists (the index had some that are gone)", and an agent told the user the program had been deleted. Now it says "Nothing named like …" and then that the index had N names like it that aren't on the disk any more.
+
 ## 0.8.15
 
 - **The background process no longer holds the folder it was started from.** It kept the current folder of whoever started it (an agent's session in a project, the first call of the day), and Windows doesn't delete a folder a process holds: after the project moved to another drive, its old folder emptied but stayed, "being used by another process", for as long as Seek ran. Now the background process moves to the system folder as it starts, and Seek starts it from there. The Rust client does too, and `PROTOCOL.md` says so for other programs that start it.
