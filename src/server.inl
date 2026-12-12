@@ -19,7 +19,7 @@ const char* kToolsJson = R"JSON([
   "type":{"type":"string","enum":["any","file","folder"]},
   "limit":{"type":"integer","minimum":1,"maximum":200,"default":20},
   "offset":{"type":"integer","minimum":0,"default":0,"description":"Skip this many results (to page): the answer gives the offset of the next ones."},
-  "summary":{"type":"boolean","default":false,"description":"How many and where (counts by folder, extension and drive) instead of a list."},
+  "summary":{"type":"boolean","default":false,"description":"How many and where (counts by folder, extension and drive) instead of a list. With it, limit and offset page through every folder, the fullest first."},
   "ignored":{"type":"boolean","default":false,"description":"With path: also what .gitignore leaves out there, and dependency and cache folders (node_modules, .venv...). Left out by default, as grep leaves them out; the answer says how many there are."}},
   "required":["query"]},
  "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}},

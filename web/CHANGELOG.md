@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-12-11, Seek 0.8.17
+
+- `project.version` is 0.8.17.
+- `notes/tools.md`, find's **Summary**: `limit` and `offset` page through every folder.
+
 ## 2026-12-11, Seek 0.8.16
 
 - `project.version` is 0.8.16.

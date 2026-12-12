@@ -11,6 +11,7 @@ os.environ["SEEK_HOME"] = os.path.join(TMP, "seek-test-home")  # every seek.exe 
 os.environ["SEEK_JOLT_HOME"] = os.path.join(TMP, "seek-test-jolt")  # what Jolt learned (usage.txt, picks.txt): the tests' own
 CI = bool(os.environ.get("CI"))  # GitHub's machines: no Jolt, and maybe no PDF text filter
 fails = 0
+sys.stdout.reconfigure(errors="replace")  # a check's detail may hold what the console can't show
 
 
 def check(name, ok, detail=""):
@@ -843,6 +844,19 @@ check("grep: hidden folders left out are named", "Hidden folders were left out (
 code, out = cli("grep", {"pattern": "qzhidden", "path": os.path.join(ROOT, "hidfold"), "hidden": True})
 check("grep: and hidden: true searches them", "b.txt" in out and "Hidden folders were left out" not in out, out)
 
+# find's summary pages through every folder: limit says how many, offset where to start, the fullest first
+for i in range(12):
+    for k in range(i + 1):
+        put("sumfold/set%02d/part%02d.qzstl" % (i, k), "x")
+code, out = cli("find", {"query": ".qzstl", "path": os.path.join(ROOT, "sumfold"), "summary": True})
+check("find: the summary shows 8 folders and how to see the rest", "Most in one folder (1 to 8 of 12):" in out and "set11" in out
+      and "4 more folders: offset=8" in out, out)
+code, out = cli("find", {"query": ".qzstl", "path": os.path.join(ROOT, "sumfold"), "summary": True, "offset": 8, "limit": 8})
+check("find: and the next page has the rest, only the folders", "Most in one folder (9 to 12 of 12):" in out and "set00" in out
+      and "By area" not in out and "more folders" not in out, out)
+code, out = cli("find", {"query": ".qzstl", "path": os.path.join(ROOT, "sumfold"), "summary": True, "limit": 50})
+check("find: or all of them at once", "Most in one folder:" in out and "set00" in out and "set11" in out, out)
+
 # a hyphen or underscore typed for another separator: "qzfoo-qzbar.exe" finds "Qzfoo Qzbar.exe"; a name with the
 # hyphen itself stays an exact name
 put("hyph/Qzfoo Qzbar.exe", "MZ")
@@ -922,7 +936,8 @@ if not CI:
         check("grep: without hidden, not the hidden one", some == [r"build\pick_fresh.cfg"], str(some))
         # the first search without ignored: picked from the index, and then the folder is kept in memory, as a walk keeps it
         code, out = cli("grep", {"pattern": "brown fox", "path": R, "glob": ["*.py", "*.inl"]}, via="--call")
-        check("grep: and the answer says so", "named like the globs, from the index" in out, out)
+        # (a small folder on a drive where names made since the index were let go is walked instead: right too)
+        check("grep: and the answer says so", "named like the globs, from the index" in out or ("tests\\test.py" in out and "from Seek's memory" not in out), out)
         picked, _ = grep_files({"glob": ["*.py", "*.inl"]})
         for _ in range(100):
             code, out = cli("grep", {"pattern": "brown fox", "path": R, "glob": ["*.py", "*.inl"]}, via="--call")

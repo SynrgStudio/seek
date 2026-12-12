@@ -535,11 +535,27 @@ ToolOut FindCore(const Json& a, size_t rows) {
                      Relative(folderName[k], scope) + L"\n";
             return s;
         };
-        const auto areas = top(byArea, 10), folders = top(byFolder, 8);
-        out += L"By area:\n" + counts(areas);
-        if (byArea.size() > areas.size()) out += L"  … and " + Thousands(byArea.size() - areas.size()) + L" more areas\n";
-        out += L"Most in one folder:\n" + counts(folders);
-        if (byFolder.size() > folders.size()) out += L"  … " + Thousands(byFolder.size()) + L" folders in all\n";
+        // The folders, all of them when asked: limit says how many (8 by default), offset pages through them, the fullest
+        // first. "Every folder that is an STL collection" was the top 8 of 165, with no way to the rest.
+        const bool paged = a.at("limit") || offset > 0;
+        const size_t perPage = paged ? static_cast<size_t>(limit) : 8, from = static_cast<size_t>(offset);
+        const auto allFolders = top(byFolder, byFolder.size());
+        const std::vector<std::pair<int, std::wstring>> folders(allFolders.begin() + static_cast<std::ptrdiff_t>(std::min(from, allFolders.size())),
+                                                                 allFolders.begin() + static_cast<std::ptrdiff_t>(std::min(from + perPage, allFolders.size())));
+        if (from == 0) {
+            const auto areas = top(byArea, 10);
+            out += L"By area:\n" + counts(areas);
+            if (byArea.size() > areas.size()) out += L"  … and " + Thousands(byArea.size() - areas.size()) + L" more areas\n";
+        }
+        out += L"Most in one folder" + (from > 0 || folders.size() < allFolders.size()
+                                            ? L" (" + std::to_wstring(std::min(from + 1, allFolders.size())) + L" to " + std::to_wstring(from + folders.size()) + L" of " +
+                                                  Thousands(allFolders.size()) + L")"
+                                            : std::wstring()) +
+               L":\n" + counts(folders);
+        if (from + folders.size() < allFolders.size())
+            out += L"  … " + Thousands(allFolders.size() - from - folders.size()) + L" more folders: offset=" + std::to_wstring(from + folders.size()) +
+                   L" for the next ones, limit for how many (up to 200 a page)\n";
+        if (from > 0) return {out + building};  // a later page: only the folders
         out += L"By extension:";
         for (const auto& [c, k] : top(byExt, 12)) out += L"  " + k + L" " + Thousands(c);
         if (scope.empty()) {

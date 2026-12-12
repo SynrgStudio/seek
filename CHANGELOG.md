@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.17
+
+- **`find`'s summary pages through every folder.** Asked for every folder that is a collection of STL files, `summary` gave the 8 fullest of 165, "… 165 folders in all", with no way to the others; listing the 11,537 files instead was the only other way. Now, with `summary`, `limit` says how many folders to list and `offset` where to start, the fullest first, and the answer says how to get the next page. The first page keeps the areas, extensions and drives; the later ones list only folders. (Sizes per folder were asked for too: Seek's index keeps names, not sizes, so it doesn't give them.)
+
 ## 0.8.16
 
 - **`find`: a hyphen or an underscore typed for a space still finds the name.** `foo-bar.exe` didn't find a program called `Foo Bar.exe`: the hyphen was one more letter to find in order, and no name had it. Now a word that doesn't match as typed is tried again without its `-` and `_`, so the separators stand for one another. As typed comes first, so a name with the hyphen itself stays an exact name; without them, a word must match for real, not only by letters scattered along a name.

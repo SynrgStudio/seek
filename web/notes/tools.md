@@ -13,7 +13,7 @@ On every fixed drive, or below `path`.
 - **Matching.** Fuzzy and typo-tolerant, with Jolt's matching.
 - **Order.** Exact names and programs rank first, then what the user changed or opened lately, what is in folders they use in Jolt, and what is inside `near`. Caches and package stores rank last. See `ranking.md`.
 - **Paging.** `limit` and `offset` page through the best 2,000 [ranked_results] by name. Each answer gives the offset of the next page.
-- **Summary.** `summary` answers with counts by area, folder, extension and drive, instead of a list.
+- **Summary.** `summary` answers with counts by area, folder, extension and drive, instead of a list. The folders come the fullest first, 8 of them; `limit` and `offset` page through all of them.
 - **Below a folder** (`path`), `find` leaves out what `.gitignore` leaves out there, and dependency and cache folders (`node_modules`, `.venv`…), as `grep` does.
   - The answer says how many it left out, and `ignored: true` lists them.
   - When a name exists only in there, it is shown from there, saying so.
