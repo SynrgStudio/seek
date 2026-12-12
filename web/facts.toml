@@ -3,7 +3,7 @@
 
 [project]
 name = "Seek"
-version = "0.8.16"
+version = "0.8.17"
 released = 2026-12-11
 license = "GPL-3.0"
 platforms = ["Windows 10", "Windows 11"]
