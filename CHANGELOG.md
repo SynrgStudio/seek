@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.18
+
+- **`find` on every drive finds a recent file by its whole name even after its name was let go.** Seek keeps up to 100,000 names made since the index; on a PC where builds run all day, a file made a few hours before can be let go. A search for its exact name then answered "nothing is named …" and 32 names with its letters, while the same search with its folder as `path` found it. Now the folders of the names let go are remembered (far fewer than the names, and kept across restarts), and a whole file name that nothing is called is looked for on the disk in them, and in the folders where something changed lately, for 1.5 s at most.
+- **Fuzzy matches no longer hide that a name may be missing.** Only an answer with nothing said that names made since the index were let go. Now one with only similar names says it too, and to give the folder as `path`.
+
 ## 0.8.17
 
 - **`find`'s summary pages through every folder.** Asked for every folder that is a collection of STL files, `summary` gave the 8 fullest of 165, "… 165 folders in all", with no way to the others; listing the 11,537 files instead was the only other way. Now, with `summary`, `limit` says how many folders to list and `offset` where to start, the fullest first, and the answer says how to get the next page. The first page keeps the areas, extensions and drives; the later ones list only folders. (Sizes per folder were asked for too: Seek's index keeps names, not sizes, so it doesn't give them.)

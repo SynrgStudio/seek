@@ -88,6 +88,12 @@ std::wstring LetGoText() {
     return unknown ? (n ? L"over " + Thousands(n) : L"some") : Thousands(n);
 }
 
+// The folders of the names let go, by key: as typed on the disk, and when the newest of those names was made. Far fewer
+// than the names, so they are kept: a whole file name asked for and not found is asked of each (FindLetGo). Not the
+// folders builds fill. With g_actM held.
+std::unordered_map<std::wstring, std::pair<std::wstring, int64_t>> g_letGoDirs;
+constexpr size_t kLetGoDirsMax = 50000, kLetGoDirsKeep = 40000;
+
 // g_added over kSinceMax: what is generated goes first, then the oldest. With g_actM held.
 void PruneAdded() {
     if (g_added.size() <= kSinceMax) return;
@@ -105,8 +111,62 @@ void PruneAdded() {
         }
         const int i = static_cast<int>(towupper(it->first[0])) - L'A';
         if (i >= 0 && i < 26) ++g_letGo[i];
+        if (!Generated(it->first)) {
+            auto& d = g_letGoDirs[ParentOf(it->first)];
+            if (d.first.empty()) d.first = ParentOf(it->second.path);
+            d.second = std::max(d.second, it->second.time);
+        }
         it = g_added.erase(it);
     }
+    PruneOldest(g_letGoDirs, kLetGoDirsMax, kLetGoDirsKeep, [](const auto& d) { return d.second; });
+}
+
+// A file called exactly this, made since the index and let go: looked for on the disk in the folders of the names let go
+// and of the changes remembered, the newest first, for at most ms. What is there counts as made since the index again.
+// Returns whether anything was found.
+bool FindLetGo(const std::wstring& name, uint64_t ms) {
+    const uint64_t deadline = GetTickCount64() + ms;
+    std::unordered_map<std::wstring, std::pair<std::wstring, int64_t>> dirs;
+    {
+        std::shared_lock lk(g_actM);
+        dirs = g_letGoDirs;
+        for (const auto& [k, x] : g_act) {
+            auto& d = dirs[ParentOf(k)];
+            if (d.first.empty()) d.first = ParentOf(x.path);
+            d.second = std::max(d.second, x.time);
+        }
+    }
+    std::vector<std::pair<int64_t, std::wstring>> order;
+    order.reserve(dirs.size());
+    for (auto& [k, d] : dirs)
+        if (!d.first.empty() && !Generated(k + L"\\")) order.push_back({d.second, std::move(d.first)});
+    std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::atomic<size_t> next{0};
+    std::mutex m;
+    std::vector<AddedItem> got;
+    auto work = [&] {
+        for (size_t i; (i = next.fetch_add(1)) < order.size() && GetTickCount64() < deadline;) {
+            WIN32_FIND_DATAW fd;
+            const HANDLE f = FindFirstFileExW(Join(order[i].second, name).c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, nullptr, 0);
+            if (f == INVALID_HANDLE_VALUE) continue;
+            FindClose(f);
+            const std::wstring p = Join(order[i].second, fd.cFileName), k = Key(p);
+            if (Private(k)) continue;
+            std::lock_guard lk(m);
+            got.push_back({p, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0, k, NowFt()});
+        }
+    };
+    std::vector<std::thread> workers;
+    for (unsigned i = 0; i < 8; ++i) workers.emplace_back(Inherit(work));
+    for (auto& t : workers) t.join();
+    if (got.empty()) return false;
+    std::lock_guard lk(g_actM);
+    g_addedList.reset();
+    for (AddedItem& a : got) {
+        g_removed.erase(a.key);
+        g_added[a.key] = std::move(a);
+    }
+    return true;
 }
 
 // A folder renamed or moved here: the watchers see the folder, and nothing of what is inside. That is walked, with a
@@ -190,6 +250,7 @@ void ActIndexRenewed(wchar_t letter, int64_t stamp) {
     g_addedList.reset();
     for (auto it = g_added.begin(); it != g_added.end();) it = it->first[0] == l && it->second.time < cut ? g_added.erase(it) : std::next(it);
     for (auto it = g_removed.begin(); it != g_removed.end();) it = it->first[0] == l && it->second < cut ? g_removed.erase(it) : std::next(it);
+    for (auto it = g_letGoDirs.begin(); it != g_letGoDirs.end();) it = it->first[0] == l && it->second.second < cut ? g_letGoDirs.erase(it) : std::next(it);
 }
 
 void CacheChanged(const std::wstring& path);  // cache.inl
@@ -490,7 +551,7 @@ std::wstring ActFile() { return DataDir() + L"\\activity.txt"; }
 void ActSave() {
     std::vector<Act> all;
     std::vector<AddedItem> added;
-    std::vector<std::pair<std::wstring, int64_t>> removed;
+    std::vector<std::pair<std::wstring, int64_t>> removed, letGoDirs;
     int64_t since;
     {
         std::lock_guard lk(g_actM);
@@ -499,6 +560,7 @@ void ActSave() {
         added.reserve(g_added.size());
         for (const auto& [k, a] : g_added) added.push_back(a);
         removed.assign(g_removed.begin(), g_removed.end());
+        for (const auto& [k, d] : g_letGoDirs) letGoDirs.push_back(d);
         since = g_actSince;
     }
     std::sort(all.begin(), all.end(), [](const Act& a, const Act& b) { return a.time > b.time; });
@@ -517,6 +579,7 @@ void ActSave() {
     for (int i = 0; i < 26; ++i)  // names let go: the next start reads the whole journal for them
         if (g_letGo[i] || g_letGoUnknown[i])
             out += "#letgo\t" + std::string(1, static_cast<char>('A' + i)) + "\t" + (g_letGo[i] ? std::to_string(g_letGo[i].load()) : std::string("?")) + "\n";
+    for (const auto& [p, t] : letGoDirs) out += "#letgodir\t" + std::to_string(t) + "\t" + Utf8(p) + "\n";
     for (const AddedItem& a : added) out += "#added\t" + std::to_string(a.time) + (a.dir ? "\tD\t" : "\tF\t") + Utf8(a.path) + "\n";
     for (const auto& [k, t] : removed) out += "#removed\t" + std::to_string(t) + "\t" + Utf8(k) + "\n";
     for (const Act& a : all) out += std::to_string(a.time) + "\t" + std::to_string(a.kind) + "\t" + Utf8(a.path) + "\n";
@@ -534,7 +597,7 @@ void ActLoad(const std::array<int64_t, 26>& indexStamp) {
     std::string line;
     std::vector<Act> loaded;
     std::vector<AddedItem> savedAdded;  // "#added" and "#removed" lines: what the last run knew the index lacked or still had
-    std::vector<std::pair<std::wstring, int64_t>> savedRemoved;
+    std::vector<std::pair<std::wstring, int64_t>> savedRemoved, savedDirs;
     int64_t since = 0;
     std::array<uint64_t, 26> letGo{};  // "#letgo" lines
     std::array<bool, 26> unknown{};    // "#letgo<tab>C<tab>?": let go, how many not known
@@ -555,6 +618,11 @@ void ActLoad(const std::array<int64_t, 26>& indexStamp) {
             const size_t i = static_cast<size_t>(line[7] - 'A');
             if (line[9] == '?') unknown[i] = true;
             else letGo[i] = _strtoui64(line.c_str() + 9, nullptr, 10);
+            continue;
+        }
+        if (line.rfind("#letgodir\t", 0) == 0) {  // "#letgodir\t<time>\t<folder>"
+            const size_t t1 = line.find('\t', 10);
+            if (t1 != std::string::npos) savedDirs.push_back({Wide(line.substr(t1 + 1)), _strtoi64(line.c_str() + 10, nullptr, 10)});
             continue;
         }
         if (line.rfind("#added\t", 0) == 0) {  // "#added\t<time>\tD|F\t<path>"
@@ -620,6 +688,10 @@ void ActLoad(const std::array<int64_t, 26>& indexStamp) {
         if (t > stampOf(k) && !g_added.count(k)) g_removed.emplace(std::move(k), t);
     for (AddedItem& a : savedAdded)
         if (a.time > stampOf(a.key) && !Private(a.key) && !g_removed.count(a.key)) g_added.emplace(a.key, std::move(a));
+    for (auto& [p, t] : savedDirs) {
+        const std::wstring k = Key(p);
+        if (t > stampOf(k) && !Private(k)) g_letGoDirs[k] = {std::move(p), t};
+    }
     g_actSince = since ? since : NowFt();
 }
 

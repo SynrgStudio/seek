@@ -1045,6 +1045,11 @@ if not CI:
     time.sleep(2)
     t = pipe_call("0.0.0 test", "find", {"query": "keep_me_qz"}).get("text", "")
     check("since: then the oldest, and an answer with nothing says names were let go", t.startswith("Nothing named like") and "were let go" in t, t)
+    # a whole file name is looked for on the disk, in the folders of the names let go: found, and first
+    t = pipe_call("0.0.0 test", "find", {"query": "keep_me_qz.ps1"}).get("text", "")
+    check("since: a whole file name let go is found again where it was", "keep_me_qz.ps1" in t.split("\n", 1)[-1] and "exact name" in t, t)
+    t = pipe_call("0.0.0 test", "find", {"query": "da_qz.json"}).get("text", "")
+    check("since: one that isn't anywhere says a recent file may be missing", "made since may be missing" in t or "were let go" in t, t)
     # grep with name globs below a big folder still takes the files from the index, and says what may be missing
     # (a text that could be a name: grep then suggests names like it, from the index only, without a walk of seconds;
     # timed once the start has read the drives' journals, which a search waits for)

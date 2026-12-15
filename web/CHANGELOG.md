@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-12-15, Seek 0.8.18
+
+- `project.version` is 0.8.18.
+- `notes/how-it-works.md`, **How much it keeps**: the folders of the names let go are remembered, and a whole file name not found is looked for in them.
+
 ## 2026-12-11, Seek 0.8.17
 
 - `project.version` is 0.8.17.

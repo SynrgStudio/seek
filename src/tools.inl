@@ -239,6 +239,13 @@ IgnoreMap MakeIgnoreMap(const Volume& v, uint32_t vol, uint32_t root, const std:
 // names, a typo) or "scattered". Nothing is read from the drive for them: the program reads what it shows.
 ToolOut ToolFind(const Json& a, size_t rows = 0);
 
+// Is this a whole file name: something, a dot, and an extension of 1 to 5 letters or digits?
+bool FileNameLike(const std::wstring& s) {
+    const size_t dot = s.find_last_of(L'.');
+    return dot != std::wstring::npos && dot > 0 && s.size() - dot >= 2 && s.size() - dot <= 6 && s.find_first_of(L"\"*?{}!:\\/<>|") == std::wstring::npos &&
+           std::all_of(s.begin() + static_cast<std::ptrdiff_t>(dot) + 1, s.end(), [](wchar_t c) { return iswalnum(c) != 0; });
+}
+
 ToolOut FindCore(const Json& a, size_t rows) {
     const std::wstring query = Trim(ArgStr(a, "query"));
     if (query.empty()) return {L"find needs a query: a name or part of one, like \"report\", \"jolt.exe\", \".blend\" or \"*.log\".", true, false, false, L"bad_args"};
@@ -443,6 +450,23 @@ ToolOut FindCore(const Json& a, size_t rows) {
     const auto isGood = [](int key) { return key > kNearFloor; };
     const auto goodKept = std::count_if(real.best.begin(), real.best.end(), [&](const Cand& c) { return isGood(c.key); });
     std::vector<Found> found = toFound(real);
+    // A whole file name on every drive that nothing has, with names made since the index let go: it may be one of them.
+    // Looked for where those were, and this search done again with what is there. The fuzzy matches hid it: "da.jsonl",
+    // made hours before, answered 32 names with its letters and not a word about the ones let go.
+    const std::wstring whole = query.size() > 2 && query.front() == L'"' && query.back() == L'"' ? Key(query.substr(1, query.size() - 2)) : Key(query);
+    if (scope.empty() && g_watching && LetGoAll() && q.kind != 1 && FileNameLike(whole) &&
+        std::none_of(found.begin(), found.end(), [&](const Found& f) { return LeafOf(f.key) == whole; })) {
+        if (!ArgBool(a, "__again", false) && FindLetGo(whole, 1500)) {
+            Json again = a, yes;
+            yes.kind = Json::Bool;
+            yes.b = true;
+            again.o.push_back({"__again", yes});
+            return FindCore(again, rows);
+        }
+        if (!found.empty())
+            building += L"(More changes came since the index was taken than are kept, so a file of that name made since may be missing here: if you know its folder, "
+                        L"give it as path.)\n";
+    }
     const uint64_t dropped = real.best.size() - found.size();
     const auto good = std::count_if(found.begin(), found.end(), [&](const Found& f) { return isGood(f.key0); });
     bool exact = allKept;
@@ -685,9 +709,7 @@ ToolOut FindCore(const Json& a, size_t rows) {
     }
     // a whole file name typed ("cdb.exe") that no name is: said first, before the names that only have its letters
     const std::wstring& one = q.words.size() == 1 ? q.words[0] : query;
-    const size_t dot = one.find_last_of(L'.');
-    const bool fileName = q.words.size() == 1 && dot != std::wstring::npos && dot > 0 && one.size() - dot >= 2 && one.size() - dot <= 6 &&
-                          std::all_of(one.begin() + static_cast<std::ptrdiff_t>(dot) + 1, one.end(), [](wchar_t c) { return iswalnum(c) != 0; });
+    const bool fileName = q.words.size() == 1 && FileNameLike(one);
     const bool named = std::any_of(found.begin(), found.end(), [](const Found& f) { return f.rank >= kExactName; });
     if (nearOnly) head += L"no name has those letters in order; these are close (typo-tolerant)";
     else if (scatteredOnly) head += L"no name has those letters together; these have them scattered along the name (" + count + L")";
