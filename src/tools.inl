@@ -446,6 +446,13 @@ ToolOut FindCore(const Json& a, size_t rows) {
     // How many there are: what is left to show when every match was kept; otherwise the index's count, less what was
     // dropped among the kept ones (the same path twice, private, deleted, or outside the path asked), which is about
     // right: the others weren't looked at.
+    // A brace group none of whose choices is a whole word in any name: each may start a word instead, as "tooth" starts
+    // "Toothbrush" and "christ" "Christmas". Second, so that {alpha,beta} still means Alpha and not Alphabet.
+    if (real.total == 0 && !q.anyPhrases.empty() && !q.bracePrefix) {
+        q.bracePrefix = true;
+        real = indexed ? ScanIndex(vols, added, keep, scope, realMatch) : walkScan(realMatch);
+        if (real.total) building += L"(None of them is a whole word in a name: these have one at the start of a word.)\n";
+    }
     const bool allKept = real.best.size() >= real.total;
     const auto isGood = [](int key) { return key > kNearFloor; };
     const auto goodKept = std::count_if(real.best.begin(), real.best.end(), [&](const Cand& c) { return isGood(c.key); });
@@ -515,6 +522,9 @@ ToolOut FindCore(const Json& a, size_t rows) {
         const std::wstring since = scope.empty() && LetGoAll()
                                        ? L"; what was created since is watched, but more changes came than are kept, so some of those names were let"
                                          L" go, the oldest first: for one made hours ago, give its folder as path.)"
+                                   : !scope.empty() && LetGo(scope[0])  // below a folder too: "watched" alone read as all of it
+                                       ? L"; what was created since is watched, but more changes came than are kept, so some names made since may be"
+                                         L" missing: the drive is walked again for them, within the hour.)"
                                        : L"; what was created since is watched.)";
         return {L"Nothing named like \"" + query + L"\" " + where + L". (Index taken " + IndexAge(scope) + since + L" For text inside files, use grep.\n" +
                     (scope.empty() ? WslNote() : L"") + building,

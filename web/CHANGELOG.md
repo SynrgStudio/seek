@@ -1,5 +1,11 @@
 # What changed in Seek's corpus
 
+## 2026-12-18, Seek 0.8.19
+
+- `project.version` is 0.8.19.
+- `notes/how-it-works.md`, **How much it keeps**: a drive with names let go is walked again for an index of its own.
+- `notes/tools.md`, the query table: a brace group whose choices are no whole word anywhere matches at the start of a word.
+
 ## 2026-12-15, Seek 0.8.18
 
 - `project.version` is 0.8.18.

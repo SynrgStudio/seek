@@ -167,6 +167,7 @@ std::atomic<uint64_t> g_indexed[26];  // names found so far on each drive being 
 // A whole drive, without Jolt: walked on several threads, with no special permissions. The order of the names doesn't
 // matter (Jolt's own follows the file table); each one only needs its folder listed before it.
 std::shared_ptr<Volume> BuildIndex(wchar_t letter) {
+    const int64_t began = NowFt();  // its stamp: what is made while the drive is walked may be missing from it
     auto v = std::make_shared<Volume>();
     v->letter = letter;
     const wchar_t root[3] = {letter, L':', 0};
@@ -228,7 +229,7 @@ std::shared_ptr<Volume> BuildIndex(wchar_t letter) {
     for (unsigned i = 0, n = std::max(2u, std::min(8u, std::thread::hardware_concurrency())); i < n; ++i) threads.emplace_back(Inherit(work));
     for (auto& t : threads) t.join();
     v->Seal();
-    v->stamp = NowFt();
+    v->stamp = began;
     return v;
 }
 
@@ -386,6 +387,7 @@ struct NameQuery {
     // each word without its - and _, or empty when it has none: tried when the word as typed doesn't match, so that
     // "foo-bar.exe" finds "Foo Bar.exe" (a separator typed for another), and a name with the hyphen stays exact
     std::vector<std::wstring> loose;
+    bool bracePrefix = false;  // a brace group's choices may start a word (find sets it when none is a whole word anywhere)
     std::vector<std::vector<std::wstring>> globs;  // one of each group must match: "*.{ts,tsx}" is a group of two
     std::vector<std::wstring> phrases;  // "in quotes": in the name as typed, whole words (they are among the words too)
     std::vector<std::vector<std::wstring>> anyPhrases;  // "{alpha,beta gamma}": one of each group in the name, as phrases are
@@ -496,11 +498,12 @@ bool HasPathPart(const std::wstring& key, const std::wstring& part) {
 }
 
 // Is the phrase in the name (both lowercase) as whole words: not inside a longer word, so "male 2" isn't in "female 2"?
-bool HasPhrase(const std::wstring& name, const std::wstring& phrase) {
+// prefix: the phrase may go on into the rest of a word ("tooth" in "toothbrush"), for a brace group
+bool HasPhrase(const std::wstring& name, const std::wstring& phrase, bool prefix = false) {
     for (size_t at = name.find(phrase); at != std::wstring::npos; at = name.find(phrase, at + 1)) {
         const size_t end = at + phrase.size();
         const bool startOk = at == 0 || !iswalnum(name[at - 1]) || !iswalnum(phrase.front());
-        const bool endOk = end == name.size() || !iswalnum(name[end]) || !iswalnum(phrase.back());
+        const bool endOk = prefix || end == name.size() || !iswalnum(name[end]) || !iswalnum(phrase.back());
         if (startOk && endOk) return true;
     }
     return false;
@@ -651,7 +654,7 @@ bool NameMatch(const NameQuery& q, const wchar_t* name, size_t n, bool dir, int&
             if (lowerBuf.find(w) != std::wstring::npos) return false;
         for (const auto& any : q.anyPhrases) {
             bool ok = false;
-            for (const std::wstring& p : any) ok = ok || HasPhrase(lowerBuf, p);
+            for (const std::wstring& p : any) ok = ok || HasPhrase(lowerBuf, p, q.bracePrefix);
             if (!ok) return false;
         }
         for (const auto& any : q.globs) {  // one of each group

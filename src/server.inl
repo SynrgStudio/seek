@@ -11,7 +11,7 @@ const char* kInstructions =
 
 const char* kToolsJson = R"JSON([
 {"name":"find","title":"Find files by name",
- "description":"Find files and folders by name anywhere on this PC (every fixed drive) in milliseconds, from a live index. Fuzzy and typo-tolerant. Exact names come first, then what the user changed lately, what is in folders they use, and what is inside `near`. Use it instead of dir /s, Get-ChildItem -Recurse or find. Query: words must appear in the name in order (fuzzy); \"in quotes\" must appear as typed, as whole words; .png or ext:png,jpg filter the extension; * and ? are wildcards on the name, {a,b} either; {alpha,beta gamma} alone is a name with one of those in it, as typed; !word leaves out names with it, !folder/ what is in that folder; type:file or type:folder; a fragment with a slash, like src/report.pdf or docs/, must be in the path (what follows its last slash is the name to look for).",
+ "description":"Find files and folders by name anywhere on this PC (every fixed drive) in milliseconds, from a live index. Fuzzy and typo-tolerant. Exact names come first, then what the user changed lately, what is in folders they use, and what is inside `near`. Use it instead of dir /s, Get-ChildItem -Recurse or find. Query: words must appear in the name in order (fuzzy); \"in quotes\" must appear as typed, as whole words; .png or ext:png,jpg filter the extension; * and ? are wildcards on the name, {a,b} either; {alpha,beta gamma} alone is a name with one of those in it, as typed, as a whole word, or else at the start of a word (tooth finds Toothbrush); !word leaves out names with it, !folder/ what is in that folder; type:file or type:folder; a fragment with a slash, like src/report.pdf or docs/, must be in the path (what follows its last slash is the name to look for).",
  "inputSchema":{"type":"object","properties":{
   "query":{"type":"string","description":"What to look for, like \"report 2026\", \"jolt.exe\", \".blend\" or \"*.log !debug\"."},
   "path":{"type":"string","description":"Only below this folder. Omit to search every drive. WSL's Linux files aren't on them: give \\\\wsl.localhost\\<distro>\\home to look there (walked)."},
@@ -289,6 +289,35 @@ void MoveOldData() {
 
 std::wstring SystemFolder();
 
+// A drive whose names made since its index were let go (more changes than are kept) is walked again, below normal, for an
+// index of its own that has them: Jolt reindexes on its own schedule, and meanwhile a file made in the morning was missing
+// from every search by afternoon. At most once an hour a drive (a hard disk, which takes many minutes: once a day), and not when its index is
+// less than half an hour old. A newer index from Jolt is still taken when it comes.
+void ReindexLetGo() {
+    static int64_t last[26] = {};
+    for (const wchar_t c : FixedDrives()) {
+        const int i = c - L'A';
+        if (i < 0 || i >= 26 || !LetGo(c)) continue;
+        if (NowFt() - last[i] < (HardDisk(c) ? kDay : kHour)) continue;
+        int64_t stamp = 0;
+        NewestCopy(c, stamp);
+        if (stamp && NowFt() - stamp < 30 * kMinute) continue;
+        last[i] = NowFt();
+        const uint64_t lost = LetGo(c);
+        const auto t0 = GetTickCount64();
+        auto v = BuildIndex(c);
+        const std::wstring f = CopyName(c, v->stamp);
+        if (SaveIndex(*v, f))
+            if (auto m = MapIndex(f, c)) {
+                m->stamp = v->stamp;
+                Publish(m);  // and the names let go are counted from zero again
+                NewestCopy(c, stamp);
+            }
+        Audit(std::wstring(1, c) + L": walked again for the " + Thousands(lost) + L" names let go: " + Thousands(v->count) + L" names in " +
+              Thousands((GetTickCount64() - t0) / 1000) + L" s");
+    }
+}
+
 int DaemonMain() {
     SetCurrentDirectoryW(SystemFolder().c_str());  // whoever started it: the folder it ran in can be deleted (SystemFolder)
     HANDLE mx = CreateMutexW(nullptr, TRUE, MutexName().c_str());  // held until it exits: --stop waits on it
@@ -325,8 +354,10 @@ int DaemonMain() {
     ActStartWatching();
     std::thread([] {  // saves what it saw, watches drives that couldn't be, picks up a newer index from Jolt, and walks its own indexes again daily
         Background();
+        const std::wstring testTick = Expand(L"%SEEK_TEST_TICK_S%");  // the tests' shorter minute
+        const DWORD tickMs = testTick.find(L'%') == std::wstring::npos && !testTick.empty() ? 1000u * std::wcstoul(testTick.c_str(), nullptr, 10) : 60000u;
         for (int tick = 1;; ++tick) {
-            Sleep(60 * 1000);
+            Sleep(tickMs);
             CacheExpire();
             CacheSaveList();
             if (tick % 5 == 0) {
@@ -338,6 +369,7 @@ int DaemonMain() {
                 for (wchar_t c : FixedDrives()) LoadVolume(c, false);
             if (tick % 60 == 2)
                 for (wchar_t c : FixedDrives()) RefreshOwnIndex(c);
+            if (tick % 10 == 5) ReindexLetGo();
         }
     }).detach();
     const std::wstring name = PipeName();

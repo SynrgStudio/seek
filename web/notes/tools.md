@@ -29,7 +29,7 @@ The query:
 | `"two words"` | as typed, as whole words |
 | `.png`, `ext:png,jpg` | the extension; a file or folder named exactly that matches too (`.gitignore`, a `.git` or `.vscode` folder) |
 | `*`, `?` | wildcards on the name; `{a,b}` either |
-| `{alpha,beta gamma}` on its own | a name with one of those in it, as typed (spaces allowed) |
+| `{alpha,beta gamma}` on its own | a name with one of those in it, as typed, as a whole word; when none is one anywhere, at the start of a word: `{tooth,christ}` finds `Toothbrush` and `Christmas` (spaces allowed) |
 | `!word` | names without the word |
 | `!target/` | nothing inside a folder called `target` |
 | `src/report.pdf` | `report.pdf` below a folder called `src` (what is before the last slash must be in the path) |

@@ -857,6 +857,14 @@ check("find: and the next page has the rest, only the folders", "Most in one fol
 code, out = cli("find", {"query": ".qzstl", "path": os.path.join(ROOT, "sumfold"), "summary": True, "limit": 50})
 check("find: or all of them at once", "Most in one folder:" in out and "set00" in out and "set11" in out, out)
 
+# a brace group matches at the start of a word: "tooth" finds "Toothbrush", not "brush" inside it
+put("brace/Toothbrush_Qz.stl", "x")
+put("brace/Wintery_Qz.stl", "x")
+code, out = cli("find", {"query": "{tooth,christ}", "path": os.path.join(ROOT, "brace")})
+check("find: a brace group at the start of a word", "Toothbrush_Qz.stl" in out and "Wintery" not in out, out)
+code, out = cli("find", {"query": "{brush,qzzz}", "path": os.path.join(ROOT, "brace")})
+check("find: but not inside a word", code == 0 and "Toothbrush_Qz.stl" not in out, out)
+
 # a hyphen or underscore typed for another separator: "qzfoo-qzbar.exe" finds "Qzfoo Qzbar.exe"; a name with the
 # hyphen itself stays an exact name
 put("hyph/Qzfoo Qzbar.exe", "MZ")

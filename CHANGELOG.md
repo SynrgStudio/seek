@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.19
+
+- **A drive with names let go is walked again, for an index that has them.** Seek keeps up to 100,000 names made since a drive's index; past that it lets the oldest go, and a file made in the morning (`Xmas Toothless.3mf`) was missing from every search by the afternoon, also with its folder as `path`. Jolt reindexes on its own schedule. Now, when names were let go on a drive, Seek walks it again in the background, below normal priority, and uses that index: at most once an hour on an SSD (a drive of 2.2 million names took 22 s here), once a day on a hard disk, which takes many minutes. An index of Seek's own is now dated from when its walk began, so what is made during the walk isn't lost.
+- **Below a folder, an answer with nothing says names may be missing.** With names let go on its drive, `find` with `path` still said "what was created since is watched".
+- **A brace group matches at the start of a word.** `{tooth,christ,santa}` found nothing in a folder with `Toothbrush_Large.3mf`: each choice had to be a whole word. Now, when no choice is a whole word in any name, they may start a word, as `tooth` starts `Toothbrush` and `christ` starts `Christmas`, and the answer says so; `brush` inside `Toothbrush` still doesn't match, and `{alpha,beta}` still finds `Alpha`, not `Alphabet`, when there is one. Text in quotes stays whole words.
+
 ## 0.8.18
 
 - **`find` on every drive finds a recent file by its whole name even after its name was let go.** Seek keeps up to 100,000 names made since the index; on a PC where builds run all day, a file made a few hours before can be let go. A search for its exact name then answered "nothing is named …" and 32 names with its letters, while the same search with its folder as `path` found it. Now the folders of the names let go are remembered (far fewer than the names, and kept across restarts), and a whole file name that nothing is called is looked for on the disk in them, and in the folders where something changed lately, for 1.5 s at most.
