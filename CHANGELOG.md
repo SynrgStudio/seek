@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.20
+
+- **`grep` with `Foo|Bar` and no `regex` searches the alternatives in one walk.** A literal with a regex sign that found nothing was tried again as a regex, but not after the time budget cut the first walk (0.8.11, so as not to spend a second budget). On a repository on a hard disk, `A|B|C|D` (four phrases) spent the 6 s budget on the literal text, found nothing, and the answer only said that `|` is a regex sign; `git grep` answered at once. Now plain texts joined by `|` are searched in one walk as that regex, which finds every line the literal would; the answer gives the literal's own lines when there are some, and otherwise the regex's, saying so.
+- **Documents come after the code and text in a walk.** PDF and Office files, read through Windows' filters, which are slow, now wait with the files over 256 KB, so under a time budget the code, notes and data files are searched first.
+
 ## 0.8.19
 
 - **A drive with names let go is walked again, for an index that has them.** Seek keeps up to 100,000 names made since a drive's index; past that it lets the oldest go, and a file made late in the evening was missing from a search on every drive by the next morning. Jolt reindexes on its own schedule. Now, when names were let go on a drive, Seek walks it again in the background, below normal priority, and uses that index: at most once an hour on an SSD (a drive of 2.2 million names took 22 s here), once a day on a hard disk, which takes many minutes. An index of Seek's own is now dated from when its walk began, so what is made during the walk isn't lost.

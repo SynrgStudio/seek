@@ -857,6 +857,17 @@ check("find: and the next page has the rest, only the folders", "Most in one fol
 code, out = cli("find", {"query": ".qzstl", "path": os.path.join(ROOT, "sumfold"), "summary": True, "limit": 50})
 check("find: or all of them at once", "Most in one folder:" in out and "set00" in out and "set11" in out, out)
 
+# a literal with | between plain texts: one walk as their regex; the literal's own lines when there are some
+put("alt/a.md", "the qzfoo plan\nnothing here\n")
+put("alt/b.md", "a qzbar idea\n")
+code, out = cli("grep", {"pattern": "qzfoo|qzbar", "path": os.path.join(ROOT, "alt"), "context": 0})
+check("grep: a|b found in one walk as a regex, and said so", "as a regex" in out and "the qzfoo plan" in out and "a qzbar idea" in out, out)
+put("alt/c.md", "| qzcol|qzrow |\n")
+code, out = cli("grep", {"pattern": "qzcol|qzrow", "path": os.path.join(ROOT, "alt"), "context": 0})
+put("alt/d.md", "just qzcol alone\n")
+code, out = cli("grep", {"pattern": "qzcol|qzrow", "path": os.path.join(ROOT, "alt"), "context": 0})
+check("grep: but the literal's own lines when the literal is there", "| qzcol|qzrow |" in out and "just qzcol alone" not in out and "as a regex" not in out, out)
+
 # a brace group matches at the start of a word: "tooth" finds "Toothbrush", not "brush" inside it
 put("brace/Toothbrush_Qz.stl", "x")
 put("brace/Wintery_Qz.stl", "x")

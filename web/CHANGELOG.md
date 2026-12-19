@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-12-19, Seek 0.8.20
+
+- `project.version` is 0.8.20.
+- `notes/tools.md`, grep: `Foo|Bar` is searched in one walk as a regex; documents are read after the code and text.
+
 ## 2026-12-18, Seek 0.8.19
 
 - `project.version` is 0.8.19.

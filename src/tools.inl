@@ -1018,22 +1018,52 @@ ToolOut ToolGrep(const Json& a, bool rows = false) {
     // the budget is the whole call's: what picking the files took comes out of it (on a hard disk it took 18 s)
     const uint64_t asked = q.budgetMs, spent = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count());
     q.budgetMs = std::max<uint64_t>(500, asked > spent ? asked - spent : 0);
-    GrepResult r = RunGrep(q);
+    // A literal with | between plain texts ("Foo|Bar|Baz"): searched in one walk as the regex of those texts, which finds
+    // every line the literal would and the ones each text is on; then the literal's own lines, when there are some.
+    // Searched as typed first and as a regex after, a walk that ran out of time never got to the regex: on a hard disk,
+    // the literal took the whole budget, found nothing, and the answer only said | is a regex sign.
+    const std::wstring sign = q.regex ? L"" : RegexSign(q.pattern);
+    bool oneWalk = false;
+    if (sign == L"|") {
+        const std::vector<std::wstring> alts = PlainAlternatives(q.pattern);
+        oneWalk = alts.size() > 1 && std::none_of(alts.begin(), alts.end(), [](const std::wstring& x) { return x.empty(); });
+    }
+    GrepQuery asRegex = q;
+    asRegex.regex = oneWalk;
+    GrepResult r = RunGrep(oneWalk ? asRegex : q);
     if (!r.error.empty()) return {r.error, true, false, false, L"bad_args"};  // a regex that doesn't parse, mostly
     std::wstring note, how = L"asked";
+    if (oneWalk && !r.files.empty()) {  // the lines with the literal text, if any: that is what was typed
+        const std::wstring lit = q.ignoreCase ? Lower(q.pattern) : q.pattern;
+        std::vector<FileHits> literal;
+        for (const FileHits& f : r.files) {
+            FileHits k = f;
+            k.lines.clear();
+            for (const LineHit& h : f.lines)
+                if ((q.ignoreCase ? Lower(h.text) : h.text).find(lit) != std::wstring::npos) k.lines.push_back(h);
+            k.matches = static_cast<int>(k.lines.size());
+            if (k.matches) literal.push_back(std::move(k));
+        }
+        if (!literal.empty()) {
+            r.files = std::move(literal);
+        } else {
+            note = L"No match for the literal text; | is a regex sign, so as a regex (regex: true):\n";
+            how = L"regex";
+        }
+    }
     if (r.files.empty() && !q.ignoreCase && !q.regex && !r.timedOut) {  // the exact case said no: what ignoring it finds (not after a cut: a second budget)
-        GrepQuery q2 = q;
+        GrepQuery q2 = oneWalk ? asRegex : q;
         q2.ignoreCase = true;
         GrepResult r2 = RunGrep(q2);
         if (!r2.files.empty()) {
-            note = L"No match with that exact case; ignoring case:\n";
-            how = L"nocase";
+            note = oneWalk ? L"No match with that exact case; ignoring case, and as a regex (| is a regex sign):\n" : L"No match with that exact case; ignoring case:\n";
+            how = oneWalk ? L"regex" : L"nocase";
             r = std::move(r2);
         }
     }
-    const std::wstring sign = q.regex ? L"" : RegexSign(q.pattern);
     std::wstring regexMiss;  // what trying it as a regex said, when that found nothing either
-    if (r.files.empty() && !sign.empty() && !r.timedOut) {  // the literal text said no: what it finds as a regex
+    if (oneWalk && r.files.empty()) regexMiss = L"Nothing as a regex either (| is a regex sign).\n";
+    if (r.files.empty() && !sign.empty() && !r.timedOut && !oneWalk) {  // the literal text said no: what it finds as a regex
         GrepQuery q2 = q;
         q2.regex = true;
         GrepResult r2 = RunGrep(q2);

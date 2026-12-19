@@ -1326,7 +1326,8 @@ bool WalkFolder(const std::wstring& root, IgnChain chain, const GrepQuery& q, bo
             if (doc && size > kDocMax) continue;
             const bool binaryExt = BinaryExts().count(ext) != 0;
             const bool sidecar = ext == L".import" || ext == L".uid" || ext == L".meta";
-            ((size > kLater && !binaryExt) || sidecar ? outLater : outFiles)
+            // documents too: Windows' filters read them slowly, and the code and text come first under a budget
+            ((size > kLater && !binaryExt) || sidecar || doc ? outLater : outFiles)
                 .push_back({std::move(path), std::move(key), std::move(nameKey), size, doc, binaryExt, sidecar});
         } while (FindNextFileW(f, &fd));
         FindClose(f);
