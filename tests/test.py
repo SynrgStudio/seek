@@ -868,6 +868,13 @@ put("alt/d.md", "just qzcol alone\n")
 code, out = cli("grep", {"pattern": "qzcol|qzrow", "path": os.path.join(ROOT, "alt"), "context": 0})
 check("grep: but the literal's own lines when the literal is there", "| qzcol|qzrow |" in out and "just qzcol alone" not in out and "as a regex" not in out, out)
 
+# every match left out by !folder/: said as that, not as nothing found with close names after it
+put("notf/target/release/qzrmenu.exe", "MZ")
+put("notf/dist/qzrmenu-v1/qzrmenu.exe", "MZ")
+code, out = cli("find", {"query": "qzrmenu.exe !target/ !dist/", "path": os.path.join(ROOT, "notf")})
+check("find: every match in a folder left out is said so", "(2 of them) is in a folder the query leaves out: !target/, !dist/" in out
+      and "close" not in out, out)
+
 # a brace group matches at the start of a word: "tooth" finds "Toothbrush", not "brush" inside it
 put("brace/Toothbrush_Qz.stl", "x")
 put("brace/Wintery_Qz.stl", "x")

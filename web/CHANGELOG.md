@@ -1,5 +1,10 @@
 # What changed in Seek's corpus
 
+## 2026-12-22, Seek 0.8.21
+
+- `project.version` is 0.8.21.
+- `notes/tools.md`, the query table: `!target/` says so when every match is in a folder left out.
+
 ## 2026-12-19, Seek 0.8.20
 
 - `project.version` is 0.8.20.

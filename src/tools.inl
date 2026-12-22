@@ -328,11 +328,16 @@ ToolOut FindCore(const Json& a, size_t rows) {
     }
     // A part of the path asked for ("docs/"): looked at for every name that matches, not only for the best ones kept.
     // Those are the shallowest, and what is asked for is often deep: "docs/ .png" used to find nothing.
-    auto inParts = [&](const std::wstring& key) {
+    // byNot: set when it is a !folder/ that leaves the name out (counted: an answer that every match was left out by
+    // those is not one where nothing was found)
+    auto inParts = [&](const std::wstring& key, bool* byNot = nullptr) {
         for (const std::wstring& p : q.pathParts)
             if (key.find(p) == std::wstring::npos) return false;
         for (const std::wstring& p : q.notPaths)
-            if (HasPathPart(key, p)) return false;
+            if (HasPathPart(key, p)) {
+                if (byNot) *byNot = true;
+                return false;
+            }
         return true;
     };
     // "!target/", "!node_modules/": one folder's name each. Then the names on the way up are compared, without making
@@ -343,7 +348,7 @@ ToolOut FindCore(const Json& a, size_t rows) {
         if (p.size() > 2 && p.front() == L'\\' && p.back() == L'\\' && p.find(L'\\', 1) == p.size() - 1) notNames.push_back(p.substr(1, p.size() - 2));
         else byNames = false;
     }
-    auto partsOf = [&](const Cand& c) {  // of a name in the index or made since; a walk looks at its own
+    auto partsOf = [&](const Cand& c, bool* byNot = nullptr) {  // of a name in the index or made since; a walk looks at its own
         if ((q.pathParts.empty() && q.notPaths.empty()) || !indexed) return true;
         if (c.vol != UINT32_MAX && byNames) {
             const Volume& v = *vols[c.vol];
@@ -351,14 +356,18 @@ ToolOut FindCore(const Json& a, size_t rows) {
             for (uint32_t n = c.node; n < v.count && steps++ < 260; n = v.node[n].parent) {
                 const IdxNode& nd = v.node[n];
                 for (const std::wstring& w : notNames)
-                    if (nd.nameLen == w.size() && _wcsnicmp(v.name + nd.nameOff, w.c_str(), w.size()) == 0) return false;
+                    if (nd.nameLen == w.size() && _wcsnicmp(v.name + nd.nameOff, w.c_str(), w.size()) == 0) {
+                        if (byNot) *byNot = true;
+                        return false;
+                    }
                 if (v.node[n].parent == n) break;
             }
             return true;
         }
-        if (c.vol != UINT32_MAX) return inParts(Key(NodePath(*vols[c.vol], c.node)));
-        return inParts(added[c.node].key.empty() ? Key(added[c.node].path) : added[c.node].key);
+        if (c.vol != UINT32_MAX) return inParts(Key(NodePath(*vols[c.vol], c.node)), byNot);
+        return inParts(added[c.node].key.empty() ? Key(added[c.node].path) : added[c.node].key, byNot);
     };
+    std::atomic<uint64_t> leftByNot{0};  // names that match, left out by a !folder/
     // Below a folder, what .gitignore leaves out there and dependency and cache folders are left out, as grep leaves them
     // out, unless ignored is true or the folder is itself in one of them. Counted, for the answer to say they are there.
     const std::wstring scopeKey0 = Key(scope);
@@ -390,7 +399,13 @@ ToolOut FindCore(const Json& a, size_t rows) {
     std::atomic<uint64_t> scattered{0};
     auto realMatch = [&](const wchar_t* name, size_t n, bool dir, uint8_t depth, Cand& c, std::wstring& b) {
         int sc;
-        if (!NameMatch(q, name, n, dir, sc, b, &c.rank) || !partsOf(c) || hides(c, true)) return false;
+        if (!NameMatch(q, name, n, dir, sc, b, &c.rank)) return false;
+        bool byNot = false;
+        if (!partsOf(c, &byNot)) {
+            if (byNot && sc * 8 > kNearFloor) leftByNot.fetch_add(1, std::memory_order_relaxed);  // a real match, not scattered letters
+            return false;
+        }
+        if (hides(c, true)) return false;
         c.key = sc * 8 - std::min<int>(depth, 40);
         if (c.key <= kNearFloor) scattered.fetch_add(1, std::memory_order_relaxed);
         return true;
@@ -423,7 +438,7 @@ ToolOut FindCore(const Json& a, size_t rows) {
             if (left) {
                 leftOut = leftOut || dir;
                 if (count && match(fd.cFileName, wcslen(fd.cFileName), dir, depth, c, buf)) hidden.fetch_add(1, std::memory_order_relaxed);
-            } else if (match(fd.cFileName, wcslen(fd.cFileName), dir, depth, c, buf) && inParts(k)) {
+            } else if (bool byNot = false; match(fd.cFileName, wcslen(fd.cFileName), dir, depth, c, buf) && (inParts(k, &byNot) || (byNot && (leftByNot.fetch_add(1), false)))) {
                 ++s.total;
                 walked.push_back({p, dir, k});
                 s.best.push_back(c);
@@ -486,6 +501,17 @@ ToolOut FindCore(const Json& a, size_t rows) {
         total = exact ? found.size() : real.total - std::min<uint64_t>(real.total, goodKept - good);
     } else {
         total = exact ? found.size() : real.total - std::min(real.total, dropped);
+    }
+    // Every name that matches is in a folder the query leaves out (!target/): said as that, and no close names after it,
+    // which read as if no such file were anywhere.
+    if (good == 0 && leftByNot > 0) {
+        if (rows) return {L"#rows\t0\t1\treal\n", false, true};
+        std::wstring outs;
+        for (const std::wstring& p : q.notPaths) outs += (outs.empty() ? L"!" : L", !") + p.substr(p.front() == L'\\' ? 1 : 0);
+        for (wchar_t& ch : outs)
+            if (ch == L'\\') ch = L'/';
+        return {L"Every name like \"" + query + L"\" " + (scope.empty() ? std::wstring(L"on all drives") : L"under " + scope) + L" (" + Thousands(leftByNot) + L" of them) is in a folder the query leaves out: " + outs + L". Without those, they show.\n" + building,
+                false, true};
     }
     // With no name that has the letters in order and together, what is left: names close to what was typed (a typo),
     // or else names with the letters scattered along them. Either way the answer says so.

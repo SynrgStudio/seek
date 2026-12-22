@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.21
+
+- **`find` says when every match was left out by `!folder/`.** A program that exists only in build output, `<name>.exe !target/ !dist/`, answered "no name has those letters in order; these are close (typo-tolerant)" and 30 unrelated names: it read as if no such file were anywhere, when 27 copies existed, all in the folders left out. Now, when there is no match outside them, the answer says that every name like it (and how many) is in a folder the query leaves out, names those folders, and lists no close names.
+
 ## 0.8.20
 
 - **`grep` with `Foo|Bar` and no `regex` searches the alternatives in one walk.** A literal with a regex sign that found nothing was tried again as a regex, but not after the time budget cut the first walk (0.8.11, so as not to spend a second budget). On a repository on a hard disk, `A|B|C|D` (four phrases) spent the 6 s budget on the literal text, found nothing, and the answer only said that `|` is a regex sign; `git grep` answered at once. Now plain texts joined by `|` are searched in one walk as that regex, which finds every line the literal would; the answer gives the literal's own lines when there are some, and otherwise the regex's, saying so.

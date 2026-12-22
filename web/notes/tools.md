@@ -1,7 +1,7 @@
 ---
 title: The three tools, and their query language
 status: stable
-updated: 2026-12-19
+updated: 2026-12-22
 ---
 
 All three are read-only. Each answer says why each result is there. A long answer is cut, with a note on how to see more.
@@ -31,7 +31,7 @@ The query:
 | `*`, `?` | wildcards on the name; `{a,b}` either |
 | `{alpha,beta gamma}` on its own | a name with one of those in it, as typed, as a whole word; when none is one anywhere, at the start of a word: `{tooth,christ}` finds `Toothbrush` and `Christmas` (spaces allowed) |
 | `!word` | names without the word |
-| `!target/` | nothing inside a folder called `target` |
+| `!target/` | nothing inside a folder called `target`; when every match is in one, the answer says so and how many |
 | `src/report.pdf` | `report.pdf` below a folder called `src` (what is before the last slash must be in the path) |
 | `type:file`, `type:folder` | only files, or only folders |
 
